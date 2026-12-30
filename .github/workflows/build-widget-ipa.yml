@@ -1,0 +1,75 @@
+name: Build widget IPA (unsigned for re-signing)
+on:
+  push:
+    branches: [ios-widget]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --omit=optional
+      - run: npm run generate
+      - run: npx cap sync ios
+      - name: Install Pods
+        working-directory: ios/App
+        run: pod install --deployment
+      - name: Build device app
+        working-directory: ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build-widget CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee "${RUNNER_TEMP}/widget-build.log"
+      - name: Package IPA for re-signing
+        working-directory: ios/App
+        run: |
+          set -euo pipefail
+          APP=build-widget/Build/Products/Release-iphoneos/Audiobookshelf.app
+          EXT="$APP/PlugIns/ABSWidget.appex"
+          test -x "$APP/Audiobookshelf"
+          test -x "$EXT/ABSWidget"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$EXT/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$EXT/Info.plist"
+          GROUP=$(/usr/libexec/PlistBuddy -c 'Print :ABSWidgetGroup' "$APP/Info.plist")
+          test "$GROUP" = "$(/usr/libexec/PlistBuddy -c 'Print :ABSWidgetGroup' "$EXT/Info.plist")"
+          mkdir -p "${RUNNER_TEMP}/ipa/Payload" "${GITHUB_WORKSPACE}/dist-ipa"
+          ditto "$APP" "${RUNNER_TEMP}/ipa/Payload/Audiobookshelf.app"
+          cp WidgetShared/WidgetGroups.entitlements "${RUNNER_TEMP}/widget-signing.plist"
+          /usr/libexec/PlistBuddy -c "Set :com.apple.security.application-groups:0 $GROUP" "${RUNNER_TEMP}/widget-signing.plist"
+          # Ad-hoc signatures record intended App Group for the user's resigning tool; not an installable Apple signature.
+          APP="${RUNNER_TEMP}/ipa/Payload/Audiobookshelf.app"
+          EXT="$APP/PlugIns/ABSWidget.appex"
+          if test -d "$APP/Frameworks"; then
+            find "$APP/Frameworks" -maxdepth 1 -type d -name '*.framework' -exec codesign --force --sign - {} \;
+            find "$APP/Frameworks" -maxdepth 1 -type f -name '*.dylib' -exec codesign --force --sign - {} \;
+          fi
+          codesign --force --sign - --entitlements "${RUNNER_TEMP}/widget-signing.plist" "$EXT"
+          codesign --force --sign - --entitlements "${RUNNER_TEMP}/widget-signing.plist" "$APP"
+          codesign --verify --deep "$APP"
+          cd "${RUNNER_TEMP}/ipa"
+          /usr/bin/zip -qry "${GITHUB_WORKSPACE}/dist-ipa/Audiobookshelf-0.14.3-Widget.ipa" Payload
+          cp "${RUNNER_TEMP}/widget-signing.plist" "${GITHUB_WORKSPACE}/dist-ipa/WidgetGroups.entitlements"
+          cd "${GITHUB_WORKSPACE}/dist-ipa"
+          unzip -t Audiobookshelf-0.14.3-Widget.ipa
+          shasum -a 256 Audiobookshelf-0.14.3-Widget.ipa > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Audiobookshelf-0.14.3-Widget-IPA
+          path: dist-ipa/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: widget-build-log
+          path: ${{ runner.temp }}/widget-build.log
+          if-no-files-found: ignore

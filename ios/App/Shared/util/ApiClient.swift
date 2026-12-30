@@ -493,8 +493,9 @@ class ApiClient {
             }
             
             // Set server connection info on the session
-            session.serverConnectionConfigId = Store.serverConfig!.id
-            session.serverAddress = Store.serverConfig!.address
+            guard let current = Store.serverConfig else { callback(PlaybackSession()); return }
+            session.serverConnectionConfigId = current.id
+            session.serverAddress = current.address
             
             callback(session)
         }

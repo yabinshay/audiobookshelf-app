@@ -22,6 +22,7 @@ class Database {
     }
 
     public func setServerConnectionConfig(config: ServerConnectionConfig) {
+        defer { WidgetPlaybackBridge.validateAccount() }
         let config = config
         let realm = try! Realm()
         let existing: ServerConnectionConfig? = realm.object(ofType: ServerConnectionConfig.self, forPrimaryKey: config.id)
@@ -80,6 +81,7 @@ class Database {
     }
 
     public func deleteServerConnectionConfig(id: String) {
+        defer { WidgetPlaybackBridge.validateAccount() }
         let realm = try! Realm()
         let config = realm.object(ofType: ServerConnectionConfig.self, forPrimaryKey: id)
 
@@ -101,6 +103,7 @@ class Database {
     }
 
     public func setLastActiveConfigIndexToNil() {
+        defer { WidgetPlaybackBridge.validateAccount() }
         setLastActiveConfigIndex(index: nil)
     }
 

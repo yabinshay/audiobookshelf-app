@@ -58,6 +58,7 @@ class NowPlayingInfo {
                 return downloadedImage
             })
             
+            WidgetPlaybackBridge.setCover(sessionID: metadata.id, image: downloadedImage)
             self.setMetadata(artwork: artwork, metadata: metadata)
         }
     }

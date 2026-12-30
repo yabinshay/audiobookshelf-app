@@ -39,6 +39,7 @@ public class AbsAudioPlayer: CAPPlugin, CAPBridgedPlugin {
     private let queue = DispatchQueue.global(qos: .background)
 
     override public func load() {
+        NotificationCenter.default.addObserver(self, selector: #selector(sendWidgetPlaybackSession), name: WidgetPlaybackBridge.resumed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sendMetadata), name: NSNotification.Name(PlayerEvents.update.rawValue), object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sendPlaybackClosedEvent), name: NSNotification.Name(PlayerEvents.closed.rawValue), object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sendMetadata), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -58,7 +59,15 @@ public class AbsAudioPlayer: CAPPlugin, CAPBridgedPlugin {
         monitor?.cancel()
     }
 
+    @objc func sendWidgetPlaybackSession() {
+        guard let session = PlayerHandler.getPlaybackSession(), let id = session.libraryItemId, let payload = try? session.asDictionary() else { return }
+        self.sendPrepareMetadataEvent(itemId: id, playWhenReady: true)
+        self.sendPlaybackSession(session: payload)
+        self.sendMetadata()
+    }
+
     @objc func onReady(_ call: CAPPluginCall) {
+        if PlayerHandler.getPlaybackSession() != nil { sendWidgetPlaybackSession() }
         // TODO: Was used to notify when Abs UI was ready so that last played media could be opened - this was buggy and removed
         call.resolve()
     }

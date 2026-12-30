@@ -788,6 +788,9 @@ class AudioPlayer: NSObject {
         }
     }
     private func updateNowPlaying() {
+        if isInitialized(), let duration = getDuration(), let position = getCurrentTime() {
+            WidgetPlaybackBridge.update(sessionID: sessionId, position: position, duration: duration, playing: isPlaying() && rateManager.rate != 0)
+        }
         NotificationCenter.default.post(name: NSNotification.Name(PlayerEvents.update.rawValue), object: nil)
         if let session = self.getPlaybackSession(), let currentChapter = session.getCurrentChapter(), PlayerSettings.main().chapterTrack {
             NowPlayingInfo.shared.update(

@@ -20,6 +20,8 @@ class PlayerHandler {
         // Cleanup and sync old sessions
         cleanupOldSessions(currentSessionId: sessionId)
         
+        WidgetPlaybackBridge.begin(session)
+
         // Set now playing info
         NowPlayingInfo.shared.setSessionMetadata(metadata: NowPlayingMetadata(id: session.id, itemId: session.libraryItemId!, title: session.displayTitle ?? "Unknown title", author: session.displayAuthor, series: nil, isLocal: session.isLocal))
         
@@ -33,6 +35,7 @@ class PlayerHandler {
         resetPlayer()
         cleanupOldSessions(currentSessionId: currentSessionId)
         NowPlayingInfo.shared.reset()
+        WidgetPlaybackBridge.stopped()
     }
     
     public static var paused: Bool {
