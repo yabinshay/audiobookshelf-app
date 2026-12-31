@@ -6,7 +6,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
-import com.audiobookshelf.app.MediaPlayerWidget
+import com.audiobookshelf.app.allMediaWidgetIds
+import com.audiobookshelf.app.WidgetProgressTicker
 import com.audiobookshelf.app.WidgetHistory
 import com.audiobookshelf.app.data.*
 import com.audiobookshelf.app.managers.DbManager
@@ -193,8 +194,8 @@ object DeviceManager {
                 val isPlaying = pns.widgetPlaying() && !PlayerNotificationService.isClosed
 
                 val appWidgetManager = AppWidgetManager.getInstance(context)
-                val componentName = ComponentName(context, MediaPlayerWidget::class.java)
-                val ids = appWidgetManager.getAppWidgetIds(componentName)
+                val ids = allMediaWidgetIds(context, appWidgetManager)
+                if (isPlaying && ids.isNotEmpty()) WidgetProgressTicker.start(context, pns) else WidgetProgressTicker.stop()
                 val playbackSession = pns.getCurrentPlaybackSessionCopy()?.also {
                   if (pns.currentPlayer.mediaItemCount > 0) it.currentTime = pns.getCurrentTimeSeconds()
                   WidgetHistory.record(it, isPlaying)
@@ -214,9 +215,9 @@ object DeviceManager {
               }
 
               override fun onPlayerClosed() {
+                WidgetProgressTicker.stop()
                 val appWidgetManager = AppWidgetManager.getInstance(context)
-                val componentName = ComponentName(context, MediaPlayerWidget::class.java)
-                val ids = appWidgetManager.getAppWidgetIds(componentName)
+                val ids = allMediaWidgetIds(context, appWidgetManager)
                 for (widgetId in ids) {
                   updateAppWidget(
                           context,

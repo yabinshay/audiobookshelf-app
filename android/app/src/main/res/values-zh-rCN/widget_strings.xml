@@ -5,4 +5,7 @@
 <string name="widget_play">播放</string>
 <string name="widget_pause">暂停</string>
 <string name="widget_open_app">打开 App 收听</string>
-<string name="widget_loading">正在载入有声书…</string></resources>
+<string name="widget_loading">正在载入有声书…</string><string name="widget_wide_name">听书播放器 · 4 × 1</string>
+<string name="widget_square_name">听书播放器 · 2 × 2</string>
+<string name="widget_wide_description">横条播放器，显示封面、进度和播放控制</string>
+<string name="widget_square_description">方形播放器，显示封面和播放控制</string></resources>

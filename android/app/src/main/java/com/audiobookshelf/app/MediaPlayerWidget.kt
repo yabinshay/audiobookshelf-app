@@ -9,6 +9,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.LruCache
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import com.audiobookshelf.app.data.PlaybackSession
@@ -49,19 +53,29 @@ object WidgetHistory {
   }
 }
 
-class MediaPlayerWidget : AppWidgetProvider() {
+open class MediaPlayerWidget : AppWidgetProvider() {
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
     DbManager.initialize(context)
     DeviceManager.initializeWidgetUpdater(context.applicationContext)
     val service = PlayerNotificationService.widgetService
     val session = service?.getCurrentPlaybackSessionCopy() ?: DeviceManager.deviceData.lastPlaybackSession
     session?.let { WidgetHistory.record(it, false) }
+    if (service != null && service.widgetPlaying()) WidgetProgressTicker.start(context, service)
     ids.forEach { updateAppWidget(context, manager, it, session, service?.widgetPlaying() == true, false) }
   }
 
   override fun onEnabled(context: Context) {
     val manager = AppWidgetManager.getInstance(context)
-    onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, MediaPlayerWidget::class.java)))
+    onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, javaClass)))
+  }
+
+  override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
+    onUpdate(context, manager, intArrayOf(id))
+  }
+
+  override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+    appWidgetIds.forEach { coverGeneration.remove(it) }
+    super.onDeleted(context, appWidgetIds)
   }
 
   override fun onReceive(context: Context, intent: Intent) {
@@ -87,9 +101,23 @@ class MediaPlayerWidget : AppWidgetProvider() {
       val next = WidgetHistory.adjacent(last, if (action == WidgetHistory.NEXT) 1 else -1) ?: return
       DeviceManager.setLastPlaybackSession(next)
       val manager = AppWidgetManager.getInstance(context)
-      onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, MediaPlayerWidget::class.java)))
+      onUpdate(context, manager, allMediaWidgetIds(context, manager))
     }
   }
+}
+
+class SquareMediaPlayerWidget : MediaPlayerWidget()
+
+internal fun allMediaWidgetIds(context: Context, manager: AppWidgetManager): IntArray =
+  manager.getAppWidgetIds(ComponentName(context, MediaPlayerWidget::class.java)) +
+  manager.getAppWidgetIds(ComponentName(context, SquareMediaPlayerWidget::class.java))
+
+private fun widgetLayout(context: Context, manager: AppWidgetManager, id: Int): Int =
+  if (manager.getAppWidgetInfo(id)?.provider == ComponentName(context, SquareMediaPlayerWidget::class.java))
+    R.layout.media_player_widget_square else R.layout.media_player_widget
+
+private val coverCache = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
+  override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
 }
 
 private val coverGeneration = mutableMapOf<Int, Long>()
@@ -97,11 +125,12 @@ private var generation = 0L
 
 internal fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, playbackSession: PlaybackSession?, isPlaying: Boolean, isAppClosed: Boolean) {
   val playing = isPlaying && !isAppClosed
-  val views = RemoteViews(context.packageName, R.layout.media_player_widget)
+  val layout = widgetLayout(context, appWidgetManager, appWidgetId)
+  val views = RemoteViews(context.packageName, layout)
   val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
   val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK), flags)
-  views.setOnClickPendingIntent(R.id.widgetBackground, open)
+  views.setOnClickPendingIntent(android.R.id.background, open)
   fun button(id: Int, action: String, icon: Int, description: Int) {
     val pending = PendingIntent.getBroadcast(context, 0, Intent(context, MediaPlayerWidget::class.java).setAction(action), flags)
     views.setOnClickPendingIntent(id, pending)
@@ -120,17 +149,23 @@ internal fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManage
     else playbackSession?.displayAuthor ?: context.getString(R.string.widget_open_app))
   val progress = playbackSession?.progress?.takeIf { it.isFinite() } ?: 0.0
   views.setProgressBar(R.id.widgetProgress, 1000, (progress.coerceIn(0.0, 1.0) * 1000).toInt(), false)
-  views.setImageViewResource(R.id.widgetAlbumArt, R.drawable.icon)
-  appWidgetManager.updateAppWidget(appWidgetId, views)
   val ticket = ++generation
   coverGeneration[appWidgetId] = ticket
-  val uri = runCatching { playbackSession?.getCoverUri(context) }.getOrNull() ?: return
+  val uri = runCatching { playbackSession?.getCoverUri(context) }.getOrNull()
+  // Keep the currently cached cover visible when play/pause or chapter state changes.
+  val cached = uri?.let { coverCache.get(it.toString()) }
+  if (cached != null) views.setImageViewBitmap(R.id.widgetAlbumArt, cached)
+  else views.setImageViewResource(R.id.widgetAlbumArt, R.drawable.icon)
+  appWidgetManager.updateAppWidget(appWidgetId, views)
+  if (uri == null || cached != null) return
   val glide = Glide.with(context.applicationContext)
-  glide.asBitmap().load(uri).override(168, 168).centerCrop().into(object : CustomTarget<Bitmap>() {
+  glide.asBitmap().load(uri).override(224, 224).centerCrop().into(object : CustomTarget<Bitmap>() {
     override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
       if (coverGeneration[appWidgetId] == ticket) {
-        val partial = RemoteViews(context.packageName, R.layout.media_player_widget)
-        partial.setImageViewBitmap(R.id.widgetAlbumArt, resource)
+        val bitmap = resource.copy(Bitmap.Config.ARGB_8888, false) ?: resource
+        if (bitmap !== resource) coverCache.put(uri.toString(), bitmap)
+        val partial = RemoteViews(context.packageName, layout)
+        partial.setImageViewBitmap(R.id.widgetAlbumArt, bitmap)
         appWidgetManager.partiallyUpdateAppWidget(appWidgetId, partial)
       }
       // RemoteViews has marshalled the bitmap before releasing the request.
@@ -141,4 +176,45 @@ internal fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManage
       android.os.Handler(android.os.Looper.getMainLooper()).post { glide.clear(this) }
     }
   })
+}
+
+/** Update progress without repainting the artwork or replacing click listeners. */
+internal object WidgetProgressTicker {
+  private val handler = Handler(Looper.getMainLooper())
+  private var task: Runnable? = null
+
+  fun stop() {
+    task?.let { handler.removeCallbacks(it) }
+    task = null
+  }
+
+  fun start(context: Context, service: PlayerNotificationService) {
+    stop()
+    val app = context.applicationContext
+    val refresh = object : Runnable {
+      override fun run() {
+        if (PlayerNotificationService.widgetService !== service || !service.widgetPlaying() || PlayerNotificationService.isClosed) {
+          stop()
+          return
+        }
+        val manager = AppWidgetManager.getInstance(app)
+        val ids = allMediaWidgetIds(app, manager)
+        if (ids.isEmpty()) { stop(); return }
+        val session = service.getCurrentPlaybackSessionCopy()
+        if (session != null && service.currentPlayer.mediaItemCount > 0) {
+          session.currentTime = service.getCurrentTimeSeconds()
+          val progress = session.progress.takeIf { it.isFinite() } ?: 0.0
+          for (id in ids) {
+            val views = RemoteViews(app.packageName, widgetLayout(app, manager, id))
+            views.setProgressBar(R.id.widgetProgress, 1000, (progress.coerceIn(0.0, 1.0) * 1000).toInt(), false)
+            views.setTextViewText(R.id.widgetArtistText, session.getChapterForTime(session.currentTimeMs)?.title ?: session.displayAuthor.orEmpty())
+            manager.partiallyUpdateAppWidget(id, views)
+          }
+        }
+        handler.postDelayed(this, 30000L)
+      }
+    }
+    task = refresh
+    handler.postDelayed(refresh, 30000L)
+  }
 }

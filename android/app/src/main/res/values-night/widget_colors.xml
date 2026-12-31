@@ -1,0 +1,8 @@
+<resources><color name="widget_panel_fill">#292A2D</color>
+<color name="widget_ink">#F5F5F7</color>
+<color name="widget_muted">#B5B7BE</color>
+<color name="widget_cover_fill">#38393F</color>
+<color name="widget_play_fill">#F1F2F5</color>
+<color name="widget_play_ink">#212225</color>
+<color name="widget_track">#484A50</color>
+<color name="widget_progress_fill">#C5C8D0</color></resources>
