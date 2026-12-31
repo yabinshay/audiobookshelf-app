@@ -130,60 +130,57 @@ struct ListeningView: View {
 
     private func small(_ snapshot: WidgetSnapshot) -> some View {
         GeometryReader { geometry in
-            let side = min(geometry.size.width, geometry.size.height - 32)
-            VStack(spacing: 6) {
-                ZStack(alignment: .bottomTrailing) {
+            let side = max(1, min(geometry.size.width, geometry.size.height - 36))
+            VStack(spacing: 7) {
+                ZStack {
                     art(snapshot, width: side, height: side)
-                        .frame(maxWidth: .infinity)
                     playButton(snapshot, size: 44)
-                        .padding(.bottom, 2)
                 }
+                progress(snapshot).padding(.horizontal, 4)
                 Text(snapshot.notice ?? snapshot.title)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                progress(snapshot)
+                    .minimumScaleFactor(0.8)
+                    .frame(height: 18)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(11)
+        .padding(12)
     }
 
     private func medium(_ snapshot: WidgetSnapshot) -> some View {
         GeometryReader { geometry in
-            let coverSide = min(geometry.size.height, geometry.size.width * 0.415)
+            let side = max(1, min(geometry.size.height, geometry.size.width * 0.41))
             HStack(spacing: 12) {
-                art(snapshot, width: coverSide, height: coverSide)
-                VStack(alignment: .leading, spacing: 3) {
+                art(snapshot, width: side, height: side)
+                VStack(spacing: 4) {
                     Text(snapshot.title)
                         .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .lineLimit(geometry.size.height < 140 ? 1 : 2)
-                        .minimumScaleFactor(0.78)
-                    if !snapshot.author.isEmpty {
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    if !snapshot.author.isEmpty && geometry.size.height >= 118 {
                         Text(snapshot.author)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.white.opacity(0.62))
+                            .foregroundColor(.white.opacity(0.75))
                             .lineLimit(1)
                     }
-                    Spacer(minLength: 1)
-                    HStack {
+                    Spacer(minLength: 0)
+                    progress(snapshot)
+                    Text(snapshot.notice ?? "\(Int(snapshot.progress * 100))% · 剩余 \(snapshot.remainingMinutes) 分钟")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.white.opacity(0.8))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 0) {
                         control(snapshot, .backward, "gobackward", "后退 \(snapshot.backward) 秒", size: 36)
                         Spacer(minLength: 2)
                         playButton(snapshot, size: 46)
                         Spacer(minLength: 2)
                         control(snapshot, .forward, "goforward", "前进 \(snapshot.forward) 秒", size: 36)
                     }
-                    Spacer(minLength: 1)
-                    progress(snapshot)
-                    Text(snapshot.notice ?? "\(Int(snapshot.progress * 100))% · 剩余 \(snapshot.remainingMinutes) 分钟")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.white.opacity(0.65))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(12)
     }

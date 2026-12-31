@@ -28,10 +28,11 @@ html.abs-ios[data-theme="light"] {
   --rim: rgba(30,40,60,.09);
   --lift: 0 4px 15px rgba(32,45,67,.09), inset 0 1px 0 white;
   --wash: rgba(124,169,232,.19);
-  --tint: #99440a;
+  color-scheme: light;
+  --tint: #ba510e;
   --solid: #fff;
   --gradient-item-page: linear-gradient(180deg,rgba(245,246,250,.78),#f5f6fa 87%);
-  --gradient-audio-player: linear-gradient(155deg,rgba(255,255,255,.52),#f5f6fa 85%);
+  --gradient-audio-player: linear-gradient(155deg,rgba(255,255,255,.78),#f5f6fa 85%);
   --gradient-minimized-audio-player: linear-gradient(115deg,rgba(255,255,255,.83),rgba(255,255,255,.97));
 }
 html.abs-ios[data-theme="black"] { --wash: transparent; --solid:#141414; }
@@ -95,3 +96,12 @@ html.abs-ios[data-theme="black"] { --wash: transparent; --solid:#141414; }
 }
 
 .abs-ios .btn { border-radius:999px; box-shadow:var(--lift); }
+
+html.abs-ios[data-theme="light"] #streamContainer .play-btn {
+  background: #192233 !important;
+  color: white !important;
+  box-shadow: 0 4px 12px rgba(28,43,70,.18);
+}
+html.abs-ios[data-theme="light"] #streamContainer .play-btn .material-symbols { color: white !important; }
+html.abs-ios[data-theme="light"] #streamContainer:not(.fullscreen) #playerContent { box-shadow: 0 -5px 20px rgba(24,37,56,.09); }
+html.abs-ios[data-theme="light"] .box-shadow-book { box-shadow: 0 4px 12px rgba(28,44,70,.12); }

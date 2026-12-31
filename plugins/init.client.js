@@ -13,7 +13,13 @@ document.documentElement.classList.toggle('abs-ios', Capacitor.getPlatform() ===
 
 Vue.directive('click-outside', vClickOutside.directive)
 
-if (Capacitor.getPlatform() != 'web') {
+if (Capacitor.getPlatform() === 'ios') {
+  const root = document.documentElement
+  const updateBar = () => StatusBar.setStyle({ style: root.dataset.theme === 'light' ? Style.Light : Style.Dark }).catch(() => {})
+  root.dataset.theme = 'light'
+  new MutationObserver(updateBar).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+  updateBar()
+} else if (Capacitor.getPlatform() != 'web') {
   const setStatusBarStyleDark = async () => {
     await StatusBar.setStyle({ style: Style.Dark })
   }

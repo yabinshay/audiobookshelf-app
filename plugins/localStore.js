@@ -1,5 +1,11 @@
 import { Preferences } from '@capacitor/preferences'
 
+import { Capacitor } from '@capacitor/core'
+
+// Keep the old preference intact and let the iOS light edition remember subsequent changes.
+const iosLightEdition = Capacitor.getPlatform() === 'ios'
+const themeKey = iosLightEdition ? 'iosWidgetThemeV4' : 'theme'
+
 class LocalStorage {
   constructor(vuexStore) {
     this.vuexStore = vuexStore
@@ -108,7 +114,7 @@ class LocalStorage {
 
   async setTheme(theme) {
     try {
-      await Preferences.set({ key: 'theme', value: theme })
+      await Preferences.set({ key: themeKey, value: theme })
       console.log('[LocalStorage] Set theme', theme)
     } catch (error) {
       console.error('[LocalStorage] Failed to set theme', error)
@@ -117,8 +123,8 @@ class LocalStorage {
 
   async getTheme() {
     try {
-      var obj = await Preferences.get({ key: 'theme' }) || {}
-      return obj.value || null
+      var obj = await Preferences.get({ key: themeKey }) || {}
+      return obj.value || (iosLightEdition ? 'light' : null)
     } catch (error) {
       console.error('[LocalStorage] Failed to get theme', error)
       return false
