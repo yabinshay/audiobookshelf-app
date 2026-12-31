@@ -37,7 +37,18 @@ html.abs-ios[data-theme="light"] {
 }
 html.abs-ios[data-theme="black"] { --wash: transparent; --solid:#141414; }
 .abs-ios body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: rgb(var(--color-fg)); }
-.abs-ios .abs-shell { background-image: radial-gradient(ellipse 95% 42% at 10% 0%,var(--wash),transparent); }
+/* The safe-area strip and the top navigation share the same canvas.
+   Begin with the system status-bar colour, then blend into the library. */
+html.abs-ios { background-color: rgb(var(--color-primary)); }
+.abs-ios body { background-color: rgb(var(--color-primary)); }
+.abs-ios .abs-shell {
+  background-image: linear-gradient(180deg, rgb(var(--color-primary)) 0px,
+    rgb(var(--color-primary)) 108px, rgb(var(--color-bg)) 280px);
+}
+html.abs-ios[data-theme="light"] .abs-shell {
+  background-image: linear-gradient(180deg, #fff 0px, #fff 108px, #f5f6fa 280px);
+}
+.abs-ios #appbar { box-shadow:none !important; border-bottom:0; }
 .abs-ios .abs-top, .abs-ios .abs-tabs, .abs-ios .abs-tools { background:transparent; }
 .abs-ios #appbar { padding-inline:12px; }
 .abs-ios #appbar > a:first-child img { width:34px; height:34px; border-radius:10px; }
@@ -105,3 +116,11 @@ html.abs-ios[data-theme="light"] #streamContainer .play-btn {
 html.abs-ios[data-theme="light"] #streamContainer .play-btn .material-symbols { color: white !important; }
 html.abs-ios[data-theme="light"] #streamContainer:not(.fullscreen) #playerContent { box-shadow: 0 -5px 20px rgba(24,37,56,.09); }
 html.abs-ios[data-theme="light"] .box-shadow-book { box-shadow: 0 4px 12px rgba(28,44,70,.12); }
+
+/* Restrict elevation to the individual glass controls. */
+html.abs-ios[data-theme="light"] #bookshelf-navbar,
+html.abs-ios[data-theme="light"] #appbar [aria-label="Show library modal"],
+html.abs-ios[data-theme="light"] #appbar [aria-label="Search"],
+html.abs-ios[data-theme="light"] #appbar [aria-label="Toggle side drawer"] {
+  box-shadow: 0 2px 9px rgba(32,45,67,.07), inset 0 1px 0 rgba(255,255,255,.9);
+}
