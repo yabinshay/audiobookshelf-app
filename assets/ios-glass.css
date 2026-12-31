@@ -92,7 +92,7 @@ html.abs-ios[data-theme="light"] .abs-shell {
 .abs-ios #streamContainer:not(.fullscreen) #playerContent { border-radius:26px 26px 0 0; overflow:hidden; box-shadow:0 -6px 25px #0002; }
 .abs-ios #streamContainer:not(.fullscreen) #playerContent::after { content:""; position:absolute; inset:0; border-radius:inherit; border:1px solid var(--rim); pointer-events:none; }
 .abs-ios #streamContainer .title-text { font-weight:700; letter-spacing:-.018em; }
-.abs-ios #streamContainer .play-btn { background:#fff !important; color:#131620 !important; box-shadow:0 4px 16px #0003; }
+.abs-ios #streamContainer .play-btn { background:#fff !important; color:#131620 !important; box-shadow:none; }
 .abs-ios #streamContainer .play-btn .material-symbols { color:#131620 !important; }
 .abs-ios #streamContainer .bg-track-cursor { background-color:var(--tint); }
 .abs-ios #streamContainer.fullscreen #playerContent > .bottom-4 > div { background:var(--pane); border:1px solid var(--rim); border-radius:30px; padding:6px 14px; }
@@ -111,7 +111,7 @@ html.abs-ios[data-theme="light"] .abs-shell {
 html.abs-ios[data-theme="light"] #streamContainer .play-btn {
   background: #192233 !important;
   color: white !important;
-  box-shadow: 0 4px 12px rgba(28,43,70,.18);
+  box-shadow: none;
 }
 html.abs-ios[data-theme="light"] #streamContainer .play-btn .material-symbols { color: white !important; }
 html.abs-ios[data-theme="light"] #streamContainer:not(.fullscreen) #playerContent { box-shadow: 0 -5px 20px rgba(24,37,56,.09); }
@@ -146,4 +146,32 @@ html.abs-ios[data-theme="light"] #streamContainer:not(.fullscreen) #playerConten
 .abs-ios .abs-preview-cover { border-radius:13px; background:rgb(var(--color-secondary)); overflow:hidden; box-shadow:0 4px 12px rgba(28,44,70,.12); }
 @media (prefers-reduced-transparency: reduce) {
   .abs-ios #streamContainer:not(.fullscreen) #playerContent { background:rgb(var(--color-bg)) !important; }
+}
+
+/* Keep the primary playback action flat in normal, pressed and loading states. */
+.abs-ios #item-page .abs-item-play {
+  border-radius:999px;
+  overflow:hidden;
+  box-shadow:none !important;
+  border-color:transparent !important;
+  -webkit-tap-highlight-color:transparent;
+}
+.abs-ios #item-page .abs-item-play::before {
+  border-radius:inherit;
+}
+.abs-ios #item-page .abs-item-play:disabled::before {
+  background-color:transparent !important;
+}
+.abs-ios #item-page .abs-item-play:disabled > .text-fg {
+  color:#fff;
+}
+.abs-ios #streamContainer .play-btn {
+  box-shadow:none !important;
+  -webkit-tap-highlight-color:transparent;
+}
+.abs-ios #streamContainer .play-btn::before {
+  border-radius:inherit;
+}
+.abs-ios #streamContainer .play-btn:disabled::before {
+  background-color:transparent !important;
 }
