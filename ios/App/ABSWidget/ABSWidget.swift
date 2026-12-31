@@ -29,7 +29,8 @@ struct ListeningView: View {
     let entry: ListeningEntry
     @Environment(\.widgetFamily) private var family
 
-    private var background: Color { Color(red: 0.105, green: 0.115, blue: 0.125) }
+    private var background: Color { Color(red: 0.075, green: 0.085, blue: 0.10) }
+    private let accent = Color(red: 1.0, green: 0.68, blue: 0.25)
 
     var body: some View {
         Group {
@@ -39,7 +40,7 @@ struct ListeningView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "headphones").font(.system(size: 32, weight: .medium))
                     Text("Audiobookshelf").font(.caption.bold())
-                    Text("打开 App 播放一本书").font(.caption2).foregroundColor(.secondary).multilineTextAlignment(.center)
+                    Text("打开 App 播放一本书").font(.caption2).foregroundColor(.white.opacity(0.65)).multilineTextAlignment(.center)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -48,70 +49,129 @@ struct ListeningView: View {
         .widgetBackgroundColor(background)
     }
 
-    private func art(_ snapshot: WidgetSnapshot) -> some View {
-        Group {
+    private func art(_ snapshot: WidgetSnapshot, width: CGFloat, height: CGFloat) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.07))
             if let data = snapshot.cover, let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                // Preserve the entire cover, including portrait book covers.
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(width: width, height: height)
             } else {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.09))
-                    Image(systemName: "book.closed.fill").font(.title2).foregroundColor(.white.opacity(0.8))
-                }
+                Image(systemName: "book.closed.fill")
+                    .font(.system(size: min(width, height) * 0.32, weight: .light))
+                    .foregroundColor(.white.opacity(0.55))
             }
-        }.clipped().clipShape(RoundedRectangle(cornerRadius: 9))
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityLabel(Text("书籍封面"))
     }
+
     private func progress(_ snapshot: WidgetSnapshot) -> some View {
-        ProgressView(value: snapshot.progress).tint(Color.orange)
-            .accessibilityLabel("收听进度")
-            .accessibilityValue("\(Int(snapshot.progress * 100))%")
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.18))
+                Capsule().fill(accent)
+                    .frame(width: geometry.size.width * CGFloat(snapshot.progress))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityLabel("收听进度")
+        .accessibilityValue("\(Int(snapshot.progress * 100))%")
     }
-    @ViewBuilder private func control(_ snapshot: WidgetSnapshot, _ command: WidgetCommand, _ icon: String, _ label: String) -> some View {
+
+    private func controlFace(_ icon: String, primary: Bool, size: CGFloat) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: primary ? size * 0.43 : size * 0.52, weight: .semibold))
+            .foregroundColor(primary ? .black : .white)
+            .frame(width: size, height: size)
+            .background {
+                Circle().fill(primary ? Color.white : Color.white.opacity(0.09))
+            }
+            .contentShape(Circle())
+    }
+
+    @ViewBuilder private func control(_ snapshot: WidgetSnapshot, _ command: WidgetCommand, _ icon: String, _ label: String, primary: Bool = false, size: CGFloat = 36) -> some View {
         if #available(iOS 17.0, *) {
             Button(intent: ABSWidgetPlaybackIntent(sessionID: snapshot.sessionID, command: command)) {
-                Image(systemName: icon).font(.system(size: 22, weight: .semibold))
-                    .frame(maxWidth: .infinity, minHeight: 34)
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(Text(label))
+                controlFace(icon, primary: primary, size: size)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(label))
         } else {
             Link(destination: URL(string: "audiobookshelf-widget://open")!) {
-                Image(systemName: icon).font(.system(size: 20, weight: .semibold))
-                    .frame(maxWidth: .infinity, minHeight: 34)
-            }.accessibilityLabel(Text("打开 App"))
+                controlFace(icon, primary: primary, size: size)
+            }
+            .accessibilityLabel(Text("打开 App"))
         }
     }
-    private func small(_ snapshot: WidgetSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                art(snapshot).frame(width: 54, height: 54)
-                Spacer(minLength: 4)
-                control(snapshot, .toggle, snapshot.isPlaying(at: entry.date) ? "pause.fill" : "play.fill", "播放或暂停")
-                    .frame(width: 40)
-            }
-            Text(snapshot.title).font(.caption.bold()).lineLimit(2)
-            Spacer(minLength: 0)
-            progress(snapshot)
-            Text(snapshot.notice ?? "\(Int(snapshot.progress * 100))% · 剩余 \(snapshot.remainingMinutes) 分钟")
-                .font(.caption2).foregroundColor(.white.opacity(0.72)).lineLimit(1)
-        }.padding(12)
+
+    private func playButton(_ snapshot: WidgetSnapshot, size: CGFloat) -> some View {
+        let playing = snapshot.isPlaying(at: entry.date)
+        return control(snapshot, .toggle, playing ? "pause.fill" : "play.fill",
+                       playing ? "暂停" : "播放", primary: true, size: size)
     }
+
+    private func small(_ snapshot: WidgetSnapshot) -> some View {
+        GeometryReader { geometry in
+            let coverHeight = max(50, geometry.size.height - 52)
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack(alignment: .bottomTrailing) {
+                    art(snapshot, width: geometry.size.width, height: coverHeight)
+                    playButton(snapshot, size: 42)
+                        .padding(5)
+                }
+                Text(snapshot.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                progress(snapshot)
+                Text(snapshot.notice ?? "剩余 \(snapshot.remainingMinutes) 分钟")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(.white.opacity(0.65))
+                    .lineLimit(1)
+            }
+        }
+        .padding(10)
+    }
+
     private func medium(_ snapshot: WidgetSnapshot) -> some View {
-        VStack(spacing: 5) {
-            HStack(alignment: .center, spacing: 10) {
-                art(snapshot).frame(width: 62, height: 62)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(snapshot.title).font(.subheadline.bold()).lineLimit(2)
-                    Text(snapshot.author).font(.caption2).foregroundColor(.white.opacity(0.72)).lineLimit(1)
+        GeometryReader { geometry in
+            let coverSide = min(geometry.size.height, geometry.size.width * 0.43)
+            HStack(spacing: 14) {
+                art(snapshot, width: coverSide, height: coverSide)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(snapshot.title)
+                        .font(.system(size: 16, weight: .bold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.78)
+                    if !snapshot.author.isEmpty {
+                        Text(snapshot.author)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.white.opacity(0.62))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 1)
+                    HStack {
+                        control(snapshot, .backward, "gobackward", "后退 \(snapshot.backward) 秒", size: 32)
+                        Spacer(minLength: 2)
+                        playButton(snapshot, size: 44)
+                        Spacer(minLength: 2)
+                        control(snapshot, .forward, "goforward", "前进 \(snapshot.forward) 秒", size: 32)
+                    }
+                    Spacer(minLength: 1)
                     progress(snapshot)
                     Text(snapshot.notice ?? "\(Int(snapshot.progress * 100))% · 剩余 \(snapshot.remainingMinutes) 分钟")
-                        .font(.caption2).foregroundColor(.white.opacity(0.72)).lineLimit(1)
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.white.opacity(0.65))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
-            HStack {
-                control(snapshot, .backward, "gobackward", "后退 \(snapshot.backward) 秒")
-                control(snapshot, .toggle, snapshot.isPlaying(at: entry.date) ? "pause.fill" : "play.fill", "播放或暂停")
-                control(snapshot, .forward, "goforward", "前进 \(snapshot.forward) 秒")
-            }
-        }.padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+        .padding(12)
     }
 }
 

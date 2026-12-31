@@ -42,9 +42,18 @@ enum WidgetPlaybackBridge {
             playing: false, updatedAt: Date(), cover: nil, backward: settings.jumpBackwardsTime,
             forward: settings.jumpForwardTime, notice: nil)
         DispatchQueue.main.async {
+            var next = value
+            // Keep the last cover for the same book/account while a new session fetches it.
+            if let previous = bookmark, previous.serverID == mark.serverID,
+               previous.userID == mark.userID, previous.itemID == mark.itemID,
+               previous.episodeID == mark.episodeID,
+               let cached = snapshot ?? WidgetSnapshotStore.load(),
+               cached.sessionID == previous.sessionID {
+                next.cover = cached.cover
+            }
             activeID = mark.sessionID
             bookmark = mark
-            snapshot = value
+            snapshot = next
             publish()
         }
     }
@@ -70,7 +79,7 @@ enum WidgetPlaybackBridge {
 
     static func setCover(sessionID: String, image: UIImage) {
         // Downsample once; the widget does not download images or need auth.
-        let scale = min(1, 256 / max(1, max(image.size.width, image.size.height)))
+        let scale = min(1, 512 / max(1, max(image.size.width, image.size.height)))
         let size = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
