@@ -9,6 +9,8 @@ import { Capacitor } from '@capacitor/core'
 import { formatDistance, format, addDays, isDate, setDefaultOptions } from 'date-fns'
 import * as locale from 'date-fns/locale'
 
+document.documentElement.classList.toggle('abs-ios', Capacitor.getPlatform() === 'ios')
+
 Vue.directive('click-outside', vClickOutside.directive)
 
 if (Capacitor.getPlatform() != 'web') {

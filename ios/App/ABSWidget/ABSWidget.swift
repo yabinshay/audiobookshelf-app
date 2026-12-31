@@ -30,12 +30,25 @@ struct ListeningView: View {
     @Environment(\.widgetFamily) private var family
 
     private var background: Color { Color(red: 0.075, green: 0.085, blue: 0.10) }
-    private let accent = Color(red: 1.0, green: 0.68, blue: 0.25)
+    private let accent = Color(red: 1.0, green: 0.74, blue: 0.47)
 
     var body: some View {
         Group {
             if let snapshot = entry.snapshot {
-                if family == .systemSmall { small(snapshot) } else { medium(snapshot) }
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.19, green: 0.27, blue: 0.37), background],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if let data = snapshot.cover, let image = UIImage(data: data) {
+                        GeometryReader { proxy in
+                            Image(uiImage: image).resizable().scaledToFill()
+                                .frame(width: proxy.size.width, height: proxy.size.height)
+                                .clipped().blur(radius: 16).scaleEffect(1.25)
+                        }.clipped()
+                    }
+                    LinearGradient(colors: [.black.opacity(0.22), .black.opacity(0.78)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if family == .systemSmall { small(snapshot) } else { medium(snapshot) }
+                }.clipped()
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "headphones").font(.system(size: 32, weight: .medium))
@@ -51,7 +64,7 @@ struct ListeningView: View {
 
     private func art(_ snapshot: WidgetSnapshot, width: CGFloat, height: CGFloat) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.07))
+            Color.clear
             if let data = snapshot.cover, let image = UIImage(data: data) {
                 // Preserve the entire cover, including portrait book covers.
                 Image(uiImage: image).resizable().scaledToFit()
@@ -63,7 +76,8 @@ struct ListeningView: View {
             }
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.32), radius: 5, y: 3)
         .accessibilityLabel(Text("书籍封面"))
     }
 
@@ -86,7 +100,9 @@ struct ListeningView: View {
             .foregroundColor(primary ? .black : .white)
             .frame(width: size, height: size)
             .background {
-                Circle().fill(primary ? Color.white : Color.white.opacity(0.09))
+                Circle().fill(primary ? Color.white.opacity(0.96) : Color.white.opacity(0.14))
+                    .overlay(Circle().stroke(Color.white.opacity(0.30), lineWidth: 0.8))
+                    .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
             }
             .contentShape(Circle())
     }
@@ -114,36 +130,34 @@ struct ListeningView: View {
 
     private func small(_ snapshot: WidgetSnapshot) -> some View {
         GeometryReader { geometry in
-            let coverHeight = max(50, geometry.size.height - 52)
-            VStack(alignment: .leading, spacing: 6) {
+            let side = min(geometry.size.width, geometry.size.height - 32)
+            VStack(spacing: 6) {
                 ZStack(alignment: .bottomTrailing) {
-                    art(snapshot, width: geometry.size.width, height: coverHeight)
-                    playButton(snapshot, size: 42)
-                        .padding(5)
+                    art(snapshot, width: side, height: side)
+                        .frame(maxWidth: .infinity)
+                    playButton(snapshot, size: 44)
+                        .padding(.bottom, 2)
                 }
-                Text(snapshot.title)
-                    .font(.system(size: 13, weight: .semibold))
+                Text(snapshot.notice ?? snapshot.title)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .lineLimit(1)
-                    .truncationMode(.tail)
+                    .minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 progress(snapshot)
-                Text(snapshot.notice ?? "剩余 \(snapshot.remainingMinutes) 分钟")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(.white.opacity(0.65))
-                    .lineLimit(1)
             }
         }
-        .padding(10)
+        .padding(11)
     }
 
     private func medium(_ snapshot: WidgetSnapshot) -> some View {
         GeometryReader { geometry in
-            let coverSide = min(geometry.size.height, geometry.size.width * 0.43)
-            HStack(spacing: 14) {
+            let coverSide = min(geometry.size.height, geometry.size.width * 0.415)
+            HStack(spacing: 12) {
                 art(snapshot, width: coverSide, height: coverSide)
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(snapshot.title)
-                        .font(.system(size: 16, weight: .bold))
-                        .lineLimit(2)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .lineLimit(geometry.size.height < 140 ? 1 : 2)
                         .minimumScaleFactor(0.78)
                     if !snapshot.author.isEmpty {
                         Text(snapshot.author)
@@ -153,11 +167,11 @@ struct ListeningView: View {
                     }
                     Spacer(minLength: 1)
                     HStack {
-                        control(snapshot, .backward, "gobackward", "后退 \(snapshot.backward) 秒", size: 32)
+                        control(snapshot, .backward, "gobackward", "后退 \(snapshot.backward) 秒", size: 36)
                         Spacer(minLength: 2)
-                        playButton(snapshot, size: 44)
+                        playButton(snapshot, size: 46)
                         Spacer(minLength: 2)
-                        control(snapshot, .forward, "goforward", "前进 \(snapshot.forward) 秒", size: 32)
+                        control(snapshot, .forward, "goforward", "前进 \(snapshot.forward) 秒", size: 36)
                     }
                     Spacer(minLength: 1)
                     progress(snapshot)

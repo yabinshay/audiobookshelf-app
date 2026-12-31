@@ -1,0 +1,97 @@
+/* iOS only. Preserve the layout's measured heights and player drag coordinates. */
+html.abs-ios {
+  --pane: rgba(255,255,255,.085);
+  --rim: rgba(255,255,255,.15);
+  --lift: 0 8px 24px rgba(0,0,0,.17), inset 0 1px 0 rgba(255,255,255,.09);
+  --tint: #ffb568;
+  --wash: rgba(96,131,186,.17);
+  --solid: #24262e;
+  --gradient-audio-player: linear-gradient(160deg,rgba(10,13,20,.32),rgba(10,12,18,.95) 84%);
+  --gradient-minimized-audio-player: linear-gradient(115deg,rgba(16,18,25,.75),rgba(15,17,23,.94));
+  --gradient-item-page: linear-gradient(180deg,rgba(0,0,0,.52),rgb(var(--color-bg)) 87%);
+}
+html.abs-ios:not([data-theme="light"]):not([data-theme="black"]) {
+  --color-bg: 15 17 23;
+  --color-primary: 25 28 36;
+  --color-secondary: 36 39 49;
+  --color-fg: 248 249 252;
+  --color-fg-muted: 183 188 201;
+  --color-border: 62 66 76;
+}
+html.abs-ios[data-theme="light"] {
+  --color-bg: 245 246 250;
+  --color-primary: 255 255 255;
+  --color-secondary: 232 235 241;
+  --color-fg: 22 24 31;
+  --color-fg-muted: 86 92 105;
+  --pane: rgba(255,255,255,.72);
+  --rim: rgba(30,40,60,.09);
+  --lift: 0 4px 15px rgba(32,45,67,.09), inset 0 1px 0 white;
+  --wash: rgba(124,169,232,.19);
+  --tint: #99440a;
+  --solid: #fff;
+  --gradient-item-page: linear-gradient(180deg,rgba(245,246,250,.78),#f5f6fa 87%);
+  --gradient-audio-player: linear-gradient(155deg,rgba(255,255,255,.52),#f5f6fa 85%);
+  --gradient-minimized-audio-player: linear-gradient(115deg,rgba(255,255,255,.83),rgba(255,255,255,.97));
+}
+html.abs-ios[data-theme="black"] { --wash: transparent; --solid:#141414; }
+.abs-ios body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: rgb(var(--color-fg)); }
+.abs-ios .abs-shell { background-image: radial-gradient(ellipse 95% 42% at 10% 0%,var(--wash),transparent); }
+.abs-ios .abs-top, .abs-ios .abs-tabs, .abs-ios .abs-tools { background:transparent; }
+.abs-ios #appbar { padding-inline:12px; }
+.abs-ios #appbar > a:first-child img { width:34px; height:34px; border-radius:10px; }
+.abs-ios #appbar [aria-label="Show library modal"],
+.abs-ios #appbar [aria-label="Search"],
+.abs-ios #appbar [aria-label="Toggle side drawer"],
+.abs-ios #appbar [aria-label="Back"],
+.abs-ios #bookshelf-navbar {
+  border-radius: 999px;
+  background-color:var(--pane);
+  border:1px solid var(--rim);
+  box-shadow:var(--lift);
+  -webkit-backdrop-filter:blur(18px) saturate(145%);
+  backdrop-filter:blur(18px) saturate(145%);
+}
+.abs-ios #appbar [aria-label="Search"], .abs-ios #appbar [aria-label="Toggle side drawer"] {
+  display:flex; align-items:center; justify-content:center; width:38px; height:38px; flex-shrink:0; margin:0 0 0 7px;
+}
+.abs-ios #appbar [aria-label="Show library modal"] { height:38px; padding-inline:12px; font-weight:600; }
+.abs-ios #bookshelf-navbar { left:12px; width:calc(100% - 24px); padding:3px; }
+.abs-ios #bookshelf-navbar a { border-radius:999px; min-width:0; color:rgb(var(--color-fg-muted)); }
+.abs-ios #bookshelf-navbar a.bg-primary { background:rgb(var(--color-fg)); color:rgb(var(--color-bg)); padding-inline:10px; }
+.abs-ios #bookshelf-navbar a p { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; }
+.abs-ios #bookshelf-toolbar { padding-inline:16px; }
+.abs-ios .bookshelfRow, .abs-ios .bookshelfDivider, .abs-ios .altBookshelfDivider { background:transparent; box-shadow:none; }
+.abs-ios .abs-section { padding:20px 20px 10px; }
+.abs-ios .abs-section p { font-size:1.24rem !important; letter-spacing:-.025em; font-weight:730; line-height:1.25; }
+.abs-ios .abs-shelf > .overflow-x-auto { scroll-snap-type:x proximity; scroll-padding-left:20px; }
+.abs-ios .abs-shelf > .overflow-x-auto > * { scroll-snap-align:start; }
+.abs-ios .abs-shelf .bookshelfRow { align-items:center; }
+.abs-ios .box-shadow-book { border-radius:13px; box-shadow:0 5px 12px rgba(0,0,0,.21); }
+.abs-ios .box-shadow-book > .rounded-sm, .abs-ios .box-shadow-book img { border-radius:13px; }
+.abs-ios #item-page > div:first-child > .relative { border-radius:18px; overflow:hidden; box-shadow:0 12px 26px #0004; }
+.abs-ios #item-page h1 { font-size:1.45rem; letter-spacing:-.025em; line-height:1.22; }
+.abs-ios .abs-drawer { border-radius:28px 0 0 28px; border-left:1px solid var(--rim); background:rgb(var(--color-bg) / .94); -webkit-backdrop-filter:blur(24px); backdrop-filter:blur(24px); }
+.abs-ios .abs-drawer .material-symbols { color:var(--tint); }
+.abs-ios .modal-bg { -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+.abs-ios .modal-bg > .relative > .bg-bg, .abs-ios .modal-bg > .relative > .bg-primary { border-radius:23px; border:1px solid var(--rim); box-shadow:var(--lift); }
+.abs-ios #streamContainer .cover-wrapper { border-radius:11px; box-shadow:0 6px 18px #0003; }
+.abs-ios #streamContainer.fullscreen .cover-wrapper { border-radius:22px; box-shadow:0 16px 34px #0005; }
+.abs-ios #streamContainer:not(.fullscreen) #playerContent { border-radius:26px 26px 0 0; overflow:hidden; box-shadow:0 -6px 25px #0002; }
+.abs-ios #streamContainer:not(.fullscreen) #playerContent::after { content:""; position:absolute; inset:0; border-radius:inherit; border:1px solid var(--rim); pointer-events:none; }
+.abs-ios #streamContainer .title-text { font-weight:700; letter-spacing:-.018em; }
+.abs-ios #streamContainer .play-btn { background:#fff !important; color:#131620 !important; box-shadow:0 4px 16px #0003; }
+.abs-ios #streamContainer .play-btn .material-symbols { color:#131620 !important; }
+.abs-ios #streamContainer .bg-track-cursor { background-color:var(--tint); }
+.abs-ios #streamContainer.fullscreen #playerContent > .bottom-4 > div { background:var(--pane); border:1px solid var(--rim); border-radius:30px; padding:6px 14px; }
+.abs-ios #appbar a:active, .abs-ios .play-btn:active, .abs-ios .btn:active { opacity:.72; }
+@media (prefers-reduced-transparency: reduce) {
+  .abs-ios #bookshelf-navbar, .abs-ios .abs-drawer, .abs-ios #appbar button { background:var(--solid); }
+}
+@media (max-width:360px) {
+  .abs-ios #appbar { padding-inline:6px; }
+  .abs-ios #appbar [aria-label="Show library modal"] { padding-inline:6px; }
+  .abs-ios #appbar [aria-label="Show library modal"] p { max-width:64px; }
+}
+
+.abs-ios .btn { border-radius:999px; box-shadow:var(--lift); }

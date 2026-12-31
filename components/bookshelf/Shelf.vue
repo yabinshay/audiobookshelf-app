@@ -1,6 +1,6 @@
 <template>
-  <div class="w-full relative">
-    <div v-if="altViewEnabled" class="px-5 pb-3 pt-4">
+  <div class="abs-shelf w-full relative">
+    <div v-if="altViewEnabled || $platform === 'ios'" class="abs-section px-5 pb-3 pt-4">
       <p class="font-semibold" :style="{ fontSize: sizeMultiplier + 'rem' }">{{ label }}</p>
     </div>
 
@@ -13,12 +13,12 @@
       </template>
     </div>
 
-    <div v-if="!altViewEnabled" class="absolute text-center categoryPlacardtransform z-30 bottom-0.5 left-4 md:left-8 w-36 rounded-md" style="height: 18px">
+    <div v-if="!altViewEnabled && $platform !== 'ios'" class="absolute text-center categoryPlacardtransform z-30 bottom-0.5 left-4 md:left-8 w-36 rounded-md" style="height: 18px">
       <div class="w-full h-full flex items-center justify-center rounded-sm border shinyBlack">
         <p class="transform text-xs">{{ label }}</p>
       </div>
     </div>
-    <div v-if="!altViewEnabled" class="w-full h-5 z-40 bookshelfDivider"></div>
+    <div v-if="!altViewEnabled && $platform !== 'ios'" class="w-full h-5 z-40 bookshelfDivider"></div>
   </div>
 </template>
 
@@ -47,7 +47,7 @@ export default {
         var extraTitleSpace = this.type === 'authors' ? 10 : this.type === 'series' ? 50 : 60
         return this.entityHeight + extraTitleSpace * this.sizeMultiplier
       }
-      return this.entityHeight + 40
+      return this.entityHeight + (this.$platform === 'ios' ? 16 : 40)
     },
     bookWidth() {
       var coverSize = 100
