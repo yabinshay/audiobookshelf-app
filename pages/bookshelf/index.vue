@@ -1,6 +1,22 @@
 <template>
   <div class="w-full h-full min-h-full relative">
-    <div v-if="attemptingConnection" class="w-full pt-4 flex items-center justify-center">
+    <div v-if="showCachedPreview" class="abs-cached-preview" aria-live="polite">
+      <p class="text-xs text-fg-muted px-5 pt-3">{{ attemptingConnection || isLoading ? ($strings.MessageLoadingServerData || "") : "上次书架 · 待同步" }}</p>
+      <section v-for="(shelf, index) in cachedPreview.shelves" :key="index" class="pt-4">
+        <h2 class="px-5 pb-3 text-xl font-semibold">{{ getShelfLabel(shelf) }}</h2>
+        <div class="abs-preview-row flex overflow-x-auto px-5">
+          <div v-for="(book, itemIndex) in shelf.entities" :key="itemIndex" class="shrink-0 mr-4" :style="{ width: (cachedPreview.ratio === 1.6 ? 100 : 160) + 'px' }">
+            <div class="abs-preview-cover flex items-center justify-center" :style="{ height: '160px' }">
+              <img v-if="book.src" :src="book.src" class="w-full h-full object-contain" />
+              <span v-else class="text-xs text-center px-2 text-fg-muted">{{ book.title }}</span>
+            </div>
+            <p class="truncate text-sm pt-1">{{ book.title }}</p>
+            <p class="truncate text-xs text-fg-muted">{{ book.author }}</p>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div v-if="attemptingConnection && !showCachedPreview" class="w-full pt-4 flex items-center justify-center">
       <widgets-loading-spinner />
       <p class="pl-4">{{ $strings.MessageAttemptingServerConnection }}</p>
     </div>
@@ -15,7 +31,7 @@
       </template>
     </div>
 
-    <div v-if="!shelves.length && !isLoading" class="absolute top-0 left-0 w-full h-full flex items-center justify-center">
+    <div v-if="!shelves.length && !isLoading && !showCachedPreview" class="absolute top-0 left-0 w-full h-full flex items-center justify-center">
       <div>
         <p class="mb-4 text-center text-xl">
           {{ $strings.MessageBookshelfEmpty }}
@@ -31,18 +47,25 @@
         </div>
       </div>
     </div>
-    <div v-else-if="!shelves.length && isLoading && !attemptingConnection" class="absolute top-0 left-0 z-50 w-full h-full flex items-center justify-center">
+    <div v-else-if="!shelves.length && isLoading && !attemptingConnection && !showCachedPreview" class="absolute top-0 left-0 z-50 w-full h-full flex items-center justify-center">
       <ui-loading-indicator :text="$strings.MessageLoading" />
     </div>
   </div>
 </template>
 
 <script>
+import { iosUI, cacheScope, coverFromCache, readShelfPreview, saveShelfPreview } from "@/utils/uiCache"
 export default {
   props: {},
   data() {
     return {
       shelves: [],
+      cachedPreview: null,
+      previewScope: null,
+      previewLibrary: null,
+      fetchGeneration: 0,
+      previewInvalidated: false,
+      lastServerFetchScope: null,
       isFirstNetworkConnection: true,
       lastServerFetch: 0,
       lastServerFetchLibraryId: null,
@@ -76,6 +99,14 @@ export default {
       }
     },
     user(newVal, oldVal) {
+      if (!newVal && oldVal || newVal && oldVal && newVal.id !== oldVal.id) {
+        this.previewInvalidated = true
+        this.cachedPreview = null
+        this.shelves = []
+        this.fetchGeneration++
+        this.lastServerFetch = 0
+        this.lastLocalFetch = 0
+      }
       if ((newVal && !oldVal) || (!newVal && oldVal)) {
         console.log(`[categories] user changed so fetching categories`)
         this.fetchCategories()
@@ -83,6 +114,10 @@ export default {
     }
   },
   computed: {
+    showCachedPreview() {
+      const active = this.$store.state.user.serverConnectionConfig
+      return !!(this.cachedPreview && !this.shelves.length && (!active || cacheScope(active) === this.previewScope) && (!this.currentLibraryId || this.currentLibraryId === this.previewLibrary))
+    },
     user() {
       return this.$store.state.user.user
     },
@@ -115,6 +150,27 @@ export default {
     }
   },
   methods: {
+    async restorePreview() {
+      if (!iosUI()) return
+      try {
+        const device = await this.$db.getDeviceData()
+        const config = device?.serverConnectionConfigs?.find(c => c.id === device.lastServerConnectionConfigId)
+        const library = await this.$localStore.getLastLibraryId()
+        const preview = await readShelfPreview(config, library)
+        if (!preview || this._isDestroyed || this.previewInvalidated || this.shelves.length) return
+        const active = this.$store.state.user.serverConnectionConfig
+        if (active && cacheScope(active) !== cacheScope(config)) return
+        this.previewScope = cacheScope(config)
+        this.previewLibrary = preview.libraryId || library
+        this.cachedPreview = preview
+        for (const shelf of preview.shelves) {
+          await Promise.all(shelf.entities.map(async book => {
+            const src = await coverFromCache(book.coverKey)
+            if (src && this.cachedPreview === preview && !this._isDestroyed) this.$set(book, "src", src)
+          }))
+        }
+      } catch {}
+    },
     getShelfLabel(shelf) {
       if (shelf.labelStringKey && this.$strings[shelf.labelStringKey]) return this.$strings[shelf.labelStringKey]
       return shelf.label
@@ -210,13 +266,16 @@ export default {
       console.log(`[categories] fetchCategories networkConnected=${this.networkConnected}, lastServerFetch=${this.lastServerFetch}, lastLocalFetch=${this.lastLocalFetch}`)
 
       // TODO: Find a better way to keep the shelf up-to-date with local vs server library because this is a disaster
+      const activeScope = cacheScope(this.$store.state.user.serverConnectionConfig)
       const isConnectedToServerWithInternet = this.user && this.currentLibraryId && this.networkConnected
       if (isConnectedToServerWithInternet) {
-        if (this.lastServerFetch && Date.now() - this.lastServerFetch < 5000 && this.lastServerFetchLibraryId == this.currentLibraryId) {
+        if (this.lastServerFetch && Date.now() - this.lastServerFetch < 5000 && this.lastServerFetchLibraryId == this.currentLibraryId && this.lastServerFetchScope === activeScope) {
           console.log(`[categories] fetchCategories server fetch was ${Date.now() - this.lastServerFetch}ms ago so not doing it.`)
           return
         } else {
           console.log(`[categories] fetchCategories fetching from server. Last was ${this.lastServerFetch ? Date.now() - this.lastServerFetch + 'ms' : 'Never'} ago. lastServerFetchLibraryId=${this.lastServerFetchLibraryId} and currentLibraryId=${this.currentLibraryId}`)
+          if (this.lastServerFetchScope !== activeScope || this.lastServerFetchLibraryId !== this.currentLibraryId) this.shelves = []
+          this.lastServerFetchScope = activeScope
           this.lastServerFetchLibraryId = this.currentLibraryId
           this.lastServerFetch = Date.now()
           this.lastLocalFetch = 0
@@ -233,12 +292,18 @@ export default {
         }
       }
 
+      const generation = ++this.fetchGeneration
+      const requestedLibrary = this.currentLibraryId
+      const requestedConfig = this.$store.state.user.serverConnectionConfig
+      const requestedScope = cacheScope(requestedConfig)
       this.isLoading = true
 
       // Set local library items first
-      this.localLibraryItems = await this.$db.getLocalLibraryItems()
+      const localItems = await this.$db.getLocalLibraryItems()
+      if (generation !== this.fetchGeneration || this._isDestroyed) return
+      this.localLibraryItems = localItems
       const localCategories = this.getLocalMediaItemCategories()
-      this.shelves = localCategories
+      if (!isConnectedToServerWithInternet || !this.shelves.length) this.shelves = localCategories
       console.log('[categories] Local shelves set', this.shelves.length, this.lastLocalFetch)
 
       if (isConnectedToServerWithInternet) {
@@ -246,6 +311,13 @@ export default {
           console.error('[categories] Failed to fetch categories', error)
           return []
         })
+        if (generation !== this.fetchGeneration || this._isDestroyed) return
+        if (requestedLibrary !== this.currentLibraryId || requestedScope !== cacheScope(this.$store.state.user.serverConnectionConfig)) {
+          this.lastServerFetch = 0
+          this.isLoading = false
+          this.fetchCategories()
+          return
+        }
         if (!categories.length) {
           // Failed to load categories so use local shelves
           console.warn(`[categories] Failed to get server categories so using local categories`)
@@ -256,6 +328,8 @@ export default {
           return
         }
 
+        saveShelfPreview(requestedConfig, requestedLibrary, categories, this.$store.getters["libraries/getBookCoverAspectRatio"])
+        this.cachedPreview = null
         this.shelves = categories.map((cat) => {
           if (cat.type == 'book' || cat.type == 'podcast' || cat.type == 'episode') {
             // Map localLibraryItem to entities
@@ -339,6 +413,7 @@ export default {
     }
 
     this.initListeners()
+    this.restorePreview()
     await this.$store.dispatch('globals/loadLocalMediaProgress')
     console.log(`[categories] mounted so fetching categories`)
     this.fetchCategories()

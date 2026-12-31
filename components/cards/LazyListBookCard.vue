@@ -8,7 +8,7 @@
         </div>
 
         <div class="w-full h-full absolute top-0 left-0">
-          <img v-show="libraryItem" ref="cover" :src="bookCoverSrc" class="w-full h-full transition-opacity duration-300" :class="showCoverBg ? 'object-contain' : 'object-fill'" @load="imageLoaded" :style="{ opacity: imageReady ? 1 : 0 }" />
+          <img v-show="libraryItem" ref="cover" :src="bookCoverSrc" class="w-full h-full transition-opacity duration-300" :class="showCoverBg ? 'object-contain' : 'object-fill'" @load="imageLoaded" @error="fallbackCachedImage" :style="{ opacity: imageReady ? 1 : 0 }" />
         </div>
 
         <!-- No progress shown for collapsed series or podcasts in library -->
@@ -48,9 +48,11 @@
 </template>
 
 <script>
+import { cachedCoverMixin, coverKey, iosUI } from "@/utils/uiCache"
 import { Capacitor } from '@capacitor/core'
 
 export default {
+  mixins: [cachedCoverMixin],
   props: {
     index: Number,
     width: {
@@ -129,7 +131,11 @@ export default {
     placeholderUrl() {
       return '/book_placeholder.jpg'
     },
-    bookCoverSrc() {
+    localCacheKey() {
+      return iosUI() ? coverKey(this.store.state.user.serverConnectionConfig, this._libraryItem) : null
+    },
+    bookCoverSrc() { return this.cachedImageSrc },
+    remoteCoverSrc() {
       if (this.isLocal) {
         if (this.libraryItem.coverContentUrl) return Capacitor.convertFileSrc(this.libraryItem.coverContentUrl)
         return this.placeholderUrl

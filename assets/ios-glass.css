@@ -124,3 +124,26 @@ html.abs-ios[data-theme="light"] #appbar [aria-label="Search"],
 html.abs-ios[data-theme="light"] #appbar [aria-label="Toggle side drawer"] {
   box-shadow: 0 2px 9px rgba(32,45,67,.07), inset 0 1px 0 rgba(255,255,255,.9);
 }
+
+/* Understated system-material mini player with the same canvas as the library. */
+.abs-ios #streamContainer:not(.fullscreen) #playerContent {
+  background: none !important;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -4px 18px rgba(0,0,0,.10);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  backdrop-filter: blur(26px) saturate(140%);
+  border-top: 1px solid var(--rim);
+}
+.abs-ios #streamContainer:not(.fullscreen) #playerContent::after { border: 0; }
+.abs-ios #streamContainer:not(.fullscreen) { --gradient-minimized-audio-player: linear-gradient(180deg,rgba(29,32,40,.86),rgb(var(--color-bg))); }
+html.abs-ios[data-theme="light"] #streamContainer:not(.fullscreen) {
+  --gradient-minimized-audio-player: linear-gradient(180deg,rgba(255,255,255,.92),#f5f6fa);
+}
+html.abs-ios[data-theme="light"] #streamContainer:not(.fullscreen) #playerContent { box-shadow: 0 -3px 16px rgba(28,43,70,.07); }
+.abs-ios #streamContainer:not(.fullscreen) #playerTrack .bg-track { background-color: rgb(var(--color-fg-muted) / .22); }
+.abs-ios #streamContainer:not(.fullscreen) #playerTrack .bg-track-buffered { background-color: rgb(var(--color-fg-muted) / .35); }
+.abs-ios .abs-preview-row { scroll-snap-type:x proximity; }
+.abs-ios .abs-preview-cover { border-radius:13px; background:rgb(var(--color-secondary)); overflow:hidden; box-shadow:0 4px 12px rgba(28,44,70,.12); }
+@media (prefers-reduced-transparency: reduce) {
+  .abs-ios #streamContainer:not(.fullscreen) #playerContent { background:rgb(var(--color-bg)) !important; }
+}

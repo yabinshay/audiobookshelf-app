@@ -34,9 +34,11 @@
 </template>
 
 <script>
+import { cachedCoverMixin, coverKey, iosUI } from "@/utils/uiCache"
 import { Capacitor } from '@capacitor/core'
 
 export default {
+  mixins: [cachedCoverMixin],
   props: {
     libraryItem: {
       type: Object,
@@ -109,7 +111,11 @@ export default {
     placeholderUrl() {
       return '/book_placeholder.jpg'
     },
-    fullCoverUrl() {
+    localCacheKey() {
+      return iosUI() && !this.raw && !this.downloadCover ? coverKey(this.$store.state.user.serverConnectionConfig, this.libraryItem) : null
+    },
+    fullCoverUrl() { return this.cachedImageSrc },
+    remoteCoverSrc() {
       if (this.isLocal) {
         if (this.localCover) return Capacitor.convertFileSrc(this.localCover)
         return this.placeholderUrl
@@ -171,6 +177,7 @@ export default {
       this.$emit('imageLoaded', this.fullCoverUrl)
     },
     imageError(err) {
+      if (this.fallbackCachedImage()) return
       this.loading = false
       console.error('ImgError', err)
       this.imageFailed = true

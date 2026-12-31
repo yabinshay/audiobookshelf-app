@@ -29,7 +29,7 @@
         <p :style="{ fontSize: sizeMultiplier * 0.8 + 'rem' }" class="text-fg-muted text-center">{{ title }}</p>
       </div>
 
-      <img v-show="libraryItem" ref="cover" :src="bookCoverSrc" class="w-full h-full transition-opacity duration-300" :class="showCoverBg ? 'object-contain' : 'object-fill'" @load="imageLoaded" :style="{ opacity: imageReady ? 1 : 0 }" />
+      <img v-show="libraryItem" ref="cover" :src="bookCoverSrc" class="w-full h-full transition-opacity duration-300" :class="showCoverBg ? 'object-contain' : 'object-fill'" @load="imageLoaded" @error="fallbackCachedImage" :style="{ opacity: imageReady ? 1 : 0 }" />
 
       <!-- Placeholder Cover Title & Author -->
       <div v-if="!hasCover" class="absolute top-0 left-0 right-0 bottom-0 w-full h-full flex items-center justify-center" :style="{ padding: placeholderCoverPadding + 'rem' }">
@@ -101,9 +101,11 @@
 </template>
 
 <script>
+import { cachedCoverMixin, coverKey, iosUI } from "@/utils/uiCache"
 import { Capacitor } from '@capacitor/core'
 
 export default {
+  mixins: [cachedCoverMixin],
   props: {
     index: Number,
     width: {
@@ -168,7 +170,11 @@ export default {
     placeholderUrl() {
       return '/book_placeholder.jpg'
     },
-    bookCoverSrc() {
+    localCacheKey() {
+      return iosUI() ? coverKey(this.store.state.user.serverConnectionConfig, this._libraryItem) : null
+    },
+    bookCoverSrc() { return this.cachedImageSrc },
+    remoteCoverSrc() {
       if (this.isLocal) {
         if (this.libraryItem.coverContentUrl) return Capacitor.convertFileSrc(this.libraryItem.coverContentUrl)
         return this.placeholderUrl

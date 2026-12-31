@@ -7,6 +7,9 @@
 
 import Foundation
 import Capacitor
+import CryptoKit
+import ImageIO
+import UIKit
 
 @objc(AbsFileSystem)
 public class AbsFileSystem: CAPPlugin, CAPBridgedPlugin {
@@ -20,7 +23,10 @@ public class AbsFileSystem: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "removeLocalLibraryItem", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "scanLocalLibraryItem", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteItem", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "deleteTrackFromItem", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "deleteTrackFromItem", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readUICache", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "writeUICache", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cachedCover", returnType: CAPPluginReturnPromise)
     ]
     
     @objc func selectFolder(_ call: CAPPluginCall) {
@@ -130,6 +136,106 @@ public class AbsFileSystem: CAPPlugin, CAPBridgedPlugin {
         
         if !success {
             call.resolve(["success": success])
+        }
+    }
+
+    // App sandbox only; never store credentials, audio files or shared widget data here.
+    private static let uiCacheQueue = DispatchQueue(label: "abs.ui-cache")
+    private static let uiCacheLimit = 500_000_000
+    private static let cacheKeys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
+
+    private static func cacheURL(key: String, kind: String) throws -> URL {
+        let fm = FileManager.default
+        let directory = try fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("ABSUI-v5", isDirectory: true)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+        let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent(hash + "." + kind)
+    }
+
+    private static func touch(_ url: URL) {
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+    }
+
+    // All reads, writes and evictions share the single queue.
+    private static func reserve(_ bytes: Int, at url: URL) -> Bool {
+        let fm = FileManager.default
+        guard bytes <= uiCacheLimit,
+              let urls = try? fm.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: Array(cacheKeys)) else { return false }
+        var entries: [(URL, Int, Date)] = []
+        var total = bytes
+        for item in urls where item != url {
+            guard let values = try? item.resourceValues(forKeys: cacheKeys), values.isRegularFile == true,
+                  let size = values.fileSize else { continue }
+            entries.append((item, size, values.contentModificationDate ?? .distantPast))
+            total += size
+        }
+        for entry in entries.sorted(by: { $0.2 < $1.2 }) where total > uiCacheLimit {
+            do { try fm.removeItem(at: entry.0); total -= entry.1 } catch {}
+        }
+        return total <= uiCacheLimit
+    }
+
+    @objc func readUICache(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"), key.count <= 4096 else { call.resolve(); return }
+        Self.uiCacheQueue.async {
+            guard let url = try? Self.cacheURL(key: key, kind: "json"),
+                  let data = try? Data(contentsOf: url), data.count <= 2_000_000,
+                  let value = String(data: data, encoding: .utf8) else { call.resolve(); return }
+            Self.touch(url)
+            call.resolve(["value": value])
+        }
+    }
+
+    @objc func writeUICache(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"), key.count <= 4096,
+              let value = call.getString("value"), let data = value.data(using: .utf8),
+              data.count <= 2_000_000 else { call.resolve(); return }
+        Self.uiCacheQueue.async {
+            do {
+                let url = try Self.cacheURL(key: key, kind: "json")
+                guard Self.reserve(data.count, at: url) else { call.resolve(); return }
+                try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                Self.touch(url)
+                call.resolve(["saved": true])
+            } catch { call.resolve() }
+        }
+    }
+
+    @objc func cachedCover(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"), key.count <= 4096 else { call.resolve(); return }
+        let remote = call.getString("url")
+        Self.uiCacheQueue.async {
+            guard let destination = try? Self.cacheURL(key: key, kind: "jpg") else { call.resolve(); return }
+            if FileManager.default.fileExists(atPath: destination.path) {
+                Self.touch(destination)
+                call.resolve(["path": destination.absoluteString])
+                return
+            }
+            guard let remote = remote, let url = URL(string: remote),
+                  ["https", "http"].contains(url.scheme ?? "") else { call.resolve(); return }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+            request.httpMethod = "GET"
+            URLSession.shared.downloadTask(with: request) { temporary, response, error in
+                guard error == nil, let temp = temporary,
+                      let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                      let size = try? temp.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 20_000_000,
+                      let source = CGImageSourceCreateWithURL(temp as CFURL, nil),
+                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 640
+                      ] as CFDictionary),
+                      let bytes = UIImage(cgImage: image).jpegData(compressionQuality: 0.85) else { call.resolve(); return }
+                Self.uiCacheQueue.async {
+                    do {
+                        guard Self.reserve(bytes.count, at: destination) else { call.resolve(); return }
+                        try bytes.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                        Self.touch(destination)
+                        call.resolve(["path": destination.absoluteString])
+                    } catch { call.resolve() }
+                }
+            }.resume()
         }
     }
 }
