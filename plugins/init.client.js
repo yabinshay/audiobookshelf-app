@@ -9,13 +9,17 @@ import { Capacitor } from '@capacitor/core'
 import { formatDistance, format, addDays, isDate, setDefaultOptions } from 'date-fns'
 import * as locale from 'date-fns/locale'
 
-document.documentElement.classList.toggle('abs-ios', Capacitor.getPlatform() === 'ios')
+document.documentElement.classList.toggle('abs-ios', ['ios', 'android'].includes(Capacitor.getPlatform()))
 
 Vue.directive('click-outside', vClickOutside.directive)
 
-if (Capacitor.getPlatform() === 'ios') {
+if (['ios', 'android'].includes(Capacitor.getPlatform())) {
   const root = document.documentElement
-  const updateBar = () => StatusBar.setStyle({ style: root.dataset.theme === 'light' ? Style.Light : Style.Dark }).catch(() => {})
+  const updateBar = () => {
+    const light = root.dataset.theme === 'light'
+    StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {})
+    if (Capacitor.getPlatform() === 'android') StatusBar.setBackgroundColor({ color: light ? '#FFFFFF' : '#191C24' }).catch(() => {})
+  }
   root.dataset.theme = 'light'
   new MutationObserver(updateBar).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
   updateBar()

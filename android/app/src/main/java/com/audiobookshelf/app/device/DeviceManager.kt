@@ -7,6 +7,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
 import com.audiobookshelf.app.MediaPlayerWidget
+import com.audiobookshelf.app.WidgetHistory
 import com.audiobookshelf.app.data.*
 import com.audiobookshelf.app.managers.DbManager
 import com.audiobookshelf.app.player.PlayerNotificationService
@@ -189,12 +190,16 @@ object DeviceManager {
     widgetUpdater =
             (object : WidgetEventEmitter {
               override fun onPlayerChanged(pns: PlayerNotificationService) {
-                val isPlaying = pns.currentPlayer.isPlaying
+                val isPlaying = pns.widgetPlaying() && !PlayerNotificationService.isClosed
 
                 val appWidgetManager = AppWidgetManager.getInstance(context)
                 val componentName = ComponentName(context, MediaPlayerWidget::class.java)
                 val ids = appWidgetManager.getAppWidgetIds(componentName)
-                val playbackSession = pns.getCurrentPlaybackSessionCopy()
+                val playbackSession = pns.getCurrentPlaybackSessionCopy()?.also {
+                  if (pns.currentPlayer.mediaItemCount > 0) it.currentTime = pns.getCurrentTimeSeconds()
+                  WidgetHistory.record(it, isPlaying)
+                  if (!isPlaying) setLastPlaybackSession(it)
+                } ?: deviceData.lastPlaybackSession
 
                 for (widgetId in ids) {
                   updateAppWidget(

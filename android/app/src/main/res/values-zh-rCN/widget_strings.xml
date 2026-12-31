@@ -1,0 +1,8 @@
+<resources><string name="widget_previous_chapter">上一章</string>
+<string name="widget_next_chapter">下一章</string>
+<string name="widget_previous_book">上一本</string>
+<string name="widget_next_book">下一本</string>
+<string name="widget_play">播放</string>
+<string name="widget_pause">暂停</string>
+<string name="widget_open_app">打开 App 收听</string>
+<string name="widget_loading">正在载入有声书…</string></resources>

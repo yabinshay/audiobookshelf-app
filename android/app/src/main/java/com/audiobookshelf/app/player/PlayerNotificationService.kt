@@ -29,6 +29,7 @@ import androidx.media.MediaBrowserServiceCompat
 import androidx.media.utils.MediaConstants
 import com.audiobookshelf.app.BuildConfig
 import com.audiobookshelf.app.R
+import com.audiobookshelf.app.WidgetHistory
 import com.audiobookshelf.app.data.*
 import com.audiobookshelf.app.data.DeviceInfo
 import com.audiobookshelf.app.device.DeviceManager
@@ -68,6 +69,7 @@ const val PLAYER_EXO = "exo-player"
 class PlayerNotificationService : MediaBrowserServiceCompat() {
 
   companion object {
+    var widgetService: PlayerNotificationService? = null
     var isStarted = false
     var isClosed = false
     var isUnmeteredNetwork = false
@@ -167,6 +169,13 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     isStarted = true
     Log.d(tag, "onStartCommand $startId")
+    if (intent?.action == WidgetHistory.TOGGLE && intent.getStringExtra("widgetNonce") == WidgetHistory.nonce) {
+      startForeground(notificationId, NotificationCompat.Builder(this, channelId)
+        .setSmallIcon(R.drawable.icon_monochrome).setContentTitle("Audiobookshelf")
+        .setContentText(getString(R.string.widget_loading)).setSilent(true).build())
+      PlayerNotificationListener.isForegroundService = true
+      handleWidgetAction(WidgetHistory.TOGGLE, true)
+    }
 
     return START_STICKY
   }
@@ -197,6 +206,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     }
 
     Log.d(tag, "onDestroy")
+    widgetService = null
     isStarted = false
     isClosed = true
     DeviceManager.widgetUpdater?.onPlayerChanged(this)
@@ -222,6 +232,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
   override fun onCreate() {
     Log.d(tag, "onCreate")
     super.onCreate()
+    widgetService = this
     ctx = this
 
     // Initialize Paper
@@ -483,8 +494,6 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     // Notify client
     clientEventEmitter?.onPlaybackSession(playbackSession)
 
-    // Update widget
-    DeviceManager.widgetUpdater?.onPlayerChanged(this)
 
     if (mediaItems.isEmpty()) {
       Log.e(tag, "Invalid playback session no media items to play")
@@ -578,6 +587,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
               mediaType
       )
     }
+    DeviceManager.widgetUpdater?.onPlayerChanged(this)
   }
 
   private fun setMediaSessionConnectorCustomActions(playbackSession: PlaybackSession) {
@@ -989,6 +999,75 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       currentPlayer.seekTo(newWindowIndex, newTimeOffset)
     } else {
       currentPlayer.seekTo(timeToSeek)
+    }
+  }
+
+  private var widgetSwitching = false
+
+  fun widgetPlaying(): Boolean = currentPlaybackSession != null &&
+    currentPlayer.playWhenReady && currentPlayer.playbackState != Player.STATE_ENDED
+
+  fun handleWidgetAction(action: String, cold: Boolean = false) {
+    if (widgetSwitching) return
+    val session = currentPlaybackSession ?: DeviceManager.deviceData.lastPlaybackSession
+    if (session == null) {
+      if (cold) { stopForeground(Service.STOP_FOREGROUND_REMOVE); stopSelf() }
+      return
+    }
+    if (action == WidgetHistory.TOGGLE && currentPlaybackSession != null) {
+      if (widgetPlaying()) pause() else play()
+      DeviceManager.widgetUpdater?.onPlayerChanged(this)
+      return
+    }
+    if (action != WidgetHistory.TOGGLE && widgetPlaying()) {
+      val steps = session.chapters.map { it.startMs }.distinct().sorted()
+      val now = getCurrentTime()
+      if (steps.isNotEmpty()) {
+        val index = steps.indexOfLast { it <= now + 100 }.coerceAtLeast(0)
+        val target = index + if (action == WidgetHistory.NEXT) 1 else -1
+        if (target in steps.indices) seekPlayer(steps[target])
+      } else if (action == WidgetHistory.NEXT && currentPlayer.hasNextMediaItem()) {
+        currentPlayer.seekToNextMediaItem()
+      } else if (action == WidgetHistory.PREVIOUS && currentPlayer.hasPreviousMediaItem()) {
+        currentPlayer.seekToPreviousMediaItem()
+      }
+      return
+    }
+    WidgetHistory.record(session, false)
+    val playNow = action == WidgetHistory.TOGGLE
+    val target = if (playNow) session else WidgetHistory.adjacent(session, if (action == WidgetHistory.NEXT) 1 else -1) ?: return
+    widgetSwitching = true
+    val main = Handler(Looper.getMainLooper())
+    val finish: (PlaybackSession?) -> Unit = { fresh ->
+      main.post {
+        widgetSwitching = false
+        if (widgetService === this) {
+          if (fresh != null) {
+            PlayerListener.lazyIsPlaying = false
+            PlayerListener.lastPauseTime = 0
+            preparePlayer(fresh, playNow, mediaManager.getSavedPlaybackRate())
+          } else if (cold) {
+            stopForeground(Service.STOP_FOREGROUND_REMOVE)
+            PlayerNotificationListener.isForegroundService = false
+            stopSelf()
+          }
+        }
+      }
+    }
+    mediaProgressSyncer.stop {
+      if (target.isLocal) {
+        val item = DeviceManager.dbManager.getLocalLibraryItem(target.localLibraryItemId)
+        val episode = (item?.media as? Podcast)?.episodes?.find { it.id == target.localEpisodeId }
+        finish(if (item != null && item.hasTracks(this, episode)) item.getPlaybackSession(episode, getDeviceInfo()) else null)
+      } else {
+        val config = DeviceManager.getServerConnectionConfig(target.serverConnectionConfigId)
+        if (config == null || (DeviceManager.serverConnectionConfig != null && DeviceManager.serverConnectionConfigId != config.id)) {
+          finish(null)
+        } else {
+          DeviceManager.serverConnectionConfig = config
+          apiHandler.playLibraryItem(target.libraryItemId ?: "", target.episodeId, getPlayItemRequestPayload(false), finish)
+        }
+      }
     }
   }
 

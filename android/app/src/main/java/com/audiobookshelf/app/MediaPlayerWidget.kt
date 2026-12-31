@@ -7,97 +7,138 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
-import android.support.v4.media.session.PlaybackStateCompat
-import android.util.Log
-import android.view.View
+import android.graphics.drawable.Drawable
+import android.os.Build
 import android.widget.RemoteViews
-import androidx.media.session.MediaButtonReceiver
+import androidx.core.content.ContextCompat
 import com.audiobookshelf.app.data.PlaybackSession
 import com.audiobookshelf.app.device.DeviceManager
 import com.audiobookshelf.app.managers.DbManager
+import com.audiobookshelf.app.player.PlayerNotificationService
 import com.bumptech.glide.Glide
-import com.bumptech.glide.request.RequestOptions
-import com.bumptech.glide.request.target.AppWidgetTarget
+import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
+import io.paperdb.Paper
+import java.util.UUID
 
-/**
- * Implementation of App Widget functionality.
- */
-class MediaPlayerWidget : AppWidgetProvider() {
-  val tag = "MediaPlayerWidget"
-  override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-    Log.d(tag, "onUpdate $appWidgetIds")
+// Only the private widget receiver can issue a cold-start command.
+object WidgetHistory {
+  const val PREVIOUS = "com.audiobookshelf.app.widget.PREVIOUS"
+  const val TOGGLE = "com.audiobookshelf.app.widget.TOGGLE"
+  const val NEXT = "com.audiobookshelf.app.widget.NEXT"
+  val nonce = UUID.randomUUID().toString()
+  private fun key(s: PlaybackSession) = "${s.serverConnectionConfigId}:${s.userId}:${s.mediaItemId.ifEmpty { s.localMediaProgressId }}"
+  private fun entries(): ArrayList<PlaybackSession> = Paper.book("widget").read("recent") ?: arrayListOf()
+  fun record(session: PlaybackSession, promote: Boolean) {
+    if (session.mediaItemId.isEmpty() && session.localLibraryItemId.isEmpty()) return
+    val list = entries()
+    val index = list.indexOfFirst { key(it) == key(session) }
+    if (promote || index < 0) {
+      if (index >= 0) list.removeAt(index)
+      list.add(0, session)
+    } else list[index] = session
+    Paper.book("widget").write("recent", ArrayList(list.take(40)))
   }
-
-  override fun onEnabled(context: Context) {
-    Log.i(tag, "onEnabled check context ${context.packageName}")
-
-    DbManager.initialize(context)
-
-    DeviceManager.deviceData.lastPlaybackSession?.let {
-      val appWidgetManager = AppWidgetManager.getInstance(context)
-      val componentName = ComponentName(context, MediaPlayerWidget::class.java)
-      val ids = appWidgetManager.getAppWidgetIds(componentName)
-      Log.d(tag, "Setting initial widget state with last playback session ${it.displayTitle}")
-      for (widgetId in ids) {
-        updateAppWidget(context, appWidgetManager, widgetId, it, false, true)
-      }
+  fun adjacent(current: PlaybackSession, direction: Int): PlaybackSession? {
+    val list = entries().filter {
+      it.serverConnectionConfigId == current.serverConnectionConfigId && it.userId == current.userId
     }
-
-    // Enter relevant functionality for when the first widget is created
-    DeviceManager.initializeWidgetUpdater(context)
+    val index = list.indexOfFirst { key(it) == key(current) }
+    if (list.size < 2 || index < 0) return null
+    return list[(index + direction + list.size) % list.size]
   }
 }
 
-internal fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, playbackSession: PlaybackSession?, isPlaying:Boolean, isAppClosed:Boolean) {
-  val tag = "MediaPlayerWidget"
-  val views = RemoteViews(context.packageName, R.layout.media_player_widget)
-  Log.i(tag, "updateAppWidget ${playbackSession?.displayTitle ?: "No Title"} isPlaying=$isPlaying isAppClosed=$isAppClosed")
-  val wholeWidgetClickI = Intent(context, MainActivity::class.java)
-  wholeWidgetClickI.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
-  val wholeWidgetClickPI = PendingIntent.getActivity(
-    context,
-    System.currentTimeMillis().toInt(),
-    wholeWidgetClickI,
-    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-  )
-
-  val playPausePI = MediaButtonReceiver.buildMediaButtonPendingIntent(context, PlaybackStateCompat.ACTION_PLAY_PAUSE)
-  views.setOnClickPendingIntent(R.id.widgetPlayPauseButton, playPausePI)
-
-  val fastForwardPI = MediaButtonReceiver.buildMediaButtonPendingIntent(context, PlaybackStateCompat.ACTION_FAST_FORWARD)
-  views.setOnClickPendingIntent(R.id.widgetFastForwardButton, fastForwardPI)
-
-  val rewindPI = MediaButtonReceiver.buildMediaButtonPendingIntent(context, PlaybackStateCompat.ACTION_REWIND)
-  views.setOnClickPendingIntent(R.id.widgetRewindButton, rewindPI)
-
-  // Show/Hide button container
-  views.setViewVisibility(R.id.widgetButtonContainer, if (isAppClosed) View.GONE else View.VISIBLE)
-
-  views.setOnClickPendingIntent(R.id.widgetBackground, wholeWidgetClickPI)
-
-  val imageUri = playbackSession?.getCoverUri(context) ?: Uri.parse("android.resource://${BuildConfig.APPLICATION_ID}/" + R.drawable.icon)
-  val awt: AppWidgetTarget = object : AppWidgetTarget(context.applicationContext, R.id.widgetAlbumArt, views, appWidgetId) {
-    override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
-      super.onResourceReady(resource, transition)
-    }
+class MediaPlayerWidget : AppWidgetProvider() {
+  override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    DbManager.initialize(context)
+    DeviceManager.initializeWidgetUpdater(context.applicationContext)
+    val service = PlayerNotificationService.widgetService
+    val session = service?.getCurrentPlaybackSessionCopy() ?: DeviceManager.deviceData.lastPlaybackSession
+    session?.let { WidgetHistory.record(it, false) }
+    ids.forEach { updateAppWidget(context, manager, it, session, service?.widgetPlaying() == true, false) }
   }
 
-  val artist = playbackSession?.displayAuthor ?: "Unknown"
-  views.setTextViewText(R.id.widgetArtistText, artist)
+  override fun onEnabled(context: Context) {
+    val manager = AppWidgetManager.getInstance(context)
+    onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, MediaPlayerWidget::class.java)))
+  }
 
-  val title = playbackSession?.displayTitle ?: "Unknown"
-  views.setTextViewText(R.id.widgetMediaTitle, title)
+  override fun onReceive(context: Context, intent: Intent) {
+    super.onReceive(context, intent)
+    val action = intent.action ?: return
+    if (action !in listOf(WidgetHistory.PREVIOUS, WidgetHistory.TOGGLE, WidgetHistory.NEXT)) return
+    DbManager.initialize(context)
+    val service = PlayerNotificationService.widgetService
+    if (service != null && service.currentPlaybackSession != null) {
+      service.handleWidgetAction(action)
+      return
+    }
+    val last = DeviceManager.deviceData.lastPlaybackSession
+    if (last == null) {
+      context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      return
+    }
+    if (action == WidgetHistory.TOGGLE) {
+      ContextCompat.startForegroundService(context, Intent(context, PlayerNotificationService::class.java)
+        .setAction(WidgetHistory.TOGGLE).putExtra("widgetNonce", WidgetHistory.nonce))
+    } else {
+      WidgetHistory.record(last, false)
+      val next = WidgetHistory.adjacent(last, if (action == WidgetHistory.NEXT) 1 else -1) ?: return
+      DeviceManager.setLastPlaybackSession(next)
+      val manager = AppWidgetManager.getInstance(context)
+      onUpdate(context, manager, manager.getAppWidgetIds(ComponentName(context, MediaPlayerWidget::class.java)))
+    }
+  }
+}
 
-  val options = RequestOptions().override(300, 300).placeholder(R.drawable.icon).error(R.drawable.icon)
-  Glide.with(context.applicationContext).asBitmap().load(imageUri).apply(options).into(awt)
+private val coverGeneration = mutableMapOf<Int, Long>()
+private var generation = 0L
 
-  Log.i(tag, "Update App Widget | Is Playing=$isPlaying | isAppClosed=$isAppClosed")
-
-  val playPauseResource = if (isPlaying) androidx.mediarouter.R.drawable.ic_media_pause_dark else androidx.mediarouter.R.drawable.ic_media_play_dark
-  views.setImageViewResource(R.id.widgetPlayPauseButton, playPauseResource)
-
-  // Instruct the widget manager to update the widget
+internal fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, playbackSession: PlaybackSession?, isPlaying: Boolean, isAppClosed: Boolean) {
+  val playing = isPlaying && !isAppClosed
+  val views = RemoteViews(context.packageName, R.layout.media_player_widget)
+  val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+  val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
+    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+  views.setOnClickPendingIntent(R.id.widgetBackground, open)
+  fun button(id: Int, action: String, icon: Int, description: Int) {
+    val pending = PendingIntent.getBroadcast(context, 0, Intent(context, MediaPlayerWidget::class.java).setAction(action), flags)
+    views.setOnClickPendingIntent(id, pending)
+    views.setImageViewResource(id, icon)
+    views.setContentDescription(id, context.getString(description))
+  }
+  button(R.id.widgetRewindButton, WidgetHistory.PREVIOUS, if (playing) R.drawable.widget_chapter_prev else R.drawable.widget_book_prev,
+    if (playing) R.string.widget_previous_chapter else R.string.widget_previous_book)
+  button(R.id.widgetPlayPauseButton, WidgetHistory.TOGGLE, if (playing) R.drawable.widget_pause else R.drawable.widget_play,
+    if (playing) R.string.widget_pause else R.string.widget_play)
+  button(R.id.widgetFastForwardButton, WidgetHistory.NEXT, if (playing) R.drawable.widget_chapter_next else R.drawable.widget_book_next,
+    if (playing) R.string.widget_next_chapter else R.string.widget_next_book)
+  views.setTextViewText(R.id.widgetMediaTitle, playbackSession?.displayTitle ?: "Audiobookshelf")
+  val chapter = playbackSession?.getChapterForTime(playbackSession.currentTimeMs)?.title
+  views.setTextViewText(R.id.widgetArtistText, if (playing) chapter ?: playbackSession?.displayAuthor.orEmpty()
+    else playbackSession?.displayAuthor ?: context.getString(R.string.widget_open_app))
+  val progress = playbackSession?.progress?.takeIf { it.isFinite() } ?: 0.0
+  views.setProgressBar(R.id.widgetProgress, 1000, (progress.coerceIn(0.0, 1.0) * 1000).toInt(), false)
+  views.setImageViewResource(R.id.widgetAlbumArt, R.drawable.icon)
   appWidgetManager.updateAppWidget(appWidgetId, views)
+  val ticket = ++generation
+  coverGeneration[appWidgetId] = ticket
+  val uri = runCatching { playbackSession?.getCoverUri(context) }.getOrNull() ?: return
+  val glide = Glide.with(context.applicationContext)
+  glide.asBitmap().load(uri).override(168, 168).centerCrop().into(object : CustomTarget<Bitmap>() {
+    override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
+      if (coverGeneration[appWidgetId] == ticket) {
+        val partial = RemoteViews(context.packageName, R.layout.media_player_widget)
+        partial.setImageViewBitmap(R.id.widgetAlbumArt, resource)
+        appWidgetManager.partiallyUpdateAppWidget(appWidgetId, partial)
+      }
+      // RemoteViews has marshalled the bitmap before releasing the request.
+      android.os.Handler(android.os.Looper.getMainLooper()).post { glide.clear(this) }
+    }
+    override fun onLoadCleared(placeholder: Drawable?) {}
+    override fun onLoadFailed(errorDrawable: Drawable?) {
+      android.os.Handler(android.os.Looper.getMainLooper()).post { glide.clear(this) }
+    }
+  })
 }

@@ -3,8 +3,8 @@ import { Preferences } from '@capacitor/preferences'
 import { Capacitor } from '@capacitor/core'
 
 // Keep the old preference intact and let the iOS light edition remember subsequent changes.
-const iosLightEdition = Capacitor.getPlatform() === 'ios'
-const themeKey = iosLightEdition ? 'iosWidgetThemeV4' : 'theme'
+const iosLightEdition = ['ios', 'android'].includes(Capacitor.getPlatform())
+const themeKey = Capacitor.getPlatform() === 'android' ? 'androidWidgetThemeV1' : iosLightEdition ? 'iosWidgetThemeV4' : 'theme'
 
 class LocalStorage {
   constructor(vuexStore) {

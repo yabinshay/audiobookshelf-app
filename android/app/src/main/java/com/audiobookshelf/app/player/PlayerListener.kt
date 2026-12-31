@@ -119,8 +119,12 @@ class PlayerListener(var playerNotificationService:PlayerNotificationService) : 
 
     if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) {
       Log.d(tag, "EVENT_POSITION_DISCONTINUITY")
+      DeviceManager.widgetUpdater?.onPlayerChanged(playerNotificationService)
     }
 
+    if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) {
+      DeviceManager.widgetUpdater?.onPlayerChanged(playerNotificationService)
+    }
     if (events.contains(Player.EVENT_IS_LOADING_CHANGED)) {
       Log.d(tag, "EVENT_IS_LOADING_CHANGED : " + playerNotificationService.currentPlayer.isLoading)
     }

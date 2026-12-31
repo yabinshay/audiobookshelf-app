@@ -1,0 +1,8 @@
+<resources><string name="widget_previous_chapter">Previous chapter</string>
+<string name="widget_next_chapter">Next chapter</string>
+<string name="widget_previous_book">Previous book</string>
+<string name="widget_next_book">Next book</string>
+<string name="widget_play">Play</string>
+<string name="widget_pause">Pause</string>
+<string name="widget_open_app">Open app to listen</string>
+<string name="widget_loading">Loading audiobook…</string></resources>
