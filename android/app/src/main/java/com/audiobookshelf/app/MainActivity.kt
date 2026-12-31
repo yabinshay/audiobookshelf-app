@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -15,6 +16,7 @@ import android.view.WindowInsets
 import android.webkit.WebView
 import androidx.core.app.ActivityCompat
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.WindowCompat
 import com.anggrayudi.storage.SimpleStorage
 import com.anggrayudi.storage.SimpleStorageHelper
 import com.audiobookshelf.app.managers.DbManager
@@ -24,6 +26,7 @@ import com.audiobookshelf.app.plugins.AbsDatabase
 import com.audiobookshelf.app.plugins.AbsDownloader
 import com.audiobookshelf.app.plugins.AbsFileSystem
 import com.audiobookshelf.app.plugins.AbsLogger
+import com.audiobookshelf.app.plugins.AbsSystemBars
 import com.getcapacitor.BridgeActivity
 
 
@@ -49,6 +52,7 @@ class MainActivity : BridgeActivity() {
     registerPlugin(AbsFileSystem::class.java)
     registerPlugin(AbsDatabase::class.java)
     registerPlugin(AbsLogger::class.java)
+    registerPlugin(AbsSystemBars::class.java)
 
     super.onCreate(savedInstanceState)
     Log.d(tag, "onCreate")
@@ -56,6 +60,7 @@ class MainActivity : BridgeActivity() {
     // Update the margins to handle edge-to-edge enforced in SDK 35
     // See: https://developer.android.com/develop/ui/views/layout/edge-to-edge
     val webView: WebView = findViewById(R.id.webview)
+    applySystemBarAppearance(Color.WHITE, true)
     webView.setOnApplyWindowInsetsListener { v, insets ->
       val (left, top, right, bottom) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         val sysInsets = insets.getInsets(WindowInsets.Type.systemBars())
@@ -96,6 +101,32 @@ class MainActivity : BridgeActivity() {
     }
 
     requestNeededPermissions()
+  }
+
+  // On API 35+ the status bar itself is transparent. Paint the native inset
+  // area behind it instead of relying on the legacy statusBarColor setter.
+  @Suppress("DEPRECATION")
+  fun applySystemBarAppearance(color: Int, lightBackground: Boolean) {
+    val decor = window.decorView
+    decor.setBackgroundColor(color)
+    findViewById<ViewGroup>(android.R.id.content)?.setBackgroundColor(color)
+    val webView = findViewById<WebView>(R.id.webview)
+    (webView?.parent as? android.view.View)?.setBackgroundColor(color)
+    if (Build.VERSION.SDK_INT < 35) {
+      window.statusBarColor = color
+      window.navigationBarColor = color
+    } else {
+      window.statusBarColor = Color.TRANSPARENT
+      window.navigationBarColor = Color.TRANSPARENT
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      window.isStatusBarContrastEnforced = false
+      window.isNavigationBarContrastEnforced = false
+    }
+    WindowCompat.getInsetsController(window, decor).apply {
+      isAppearanceLightStatusBars = lightBackground
+      isAppearanceLightNavigationBars = lightBackground
+    }
   }
 
   private fun requestNeededPermissions() {

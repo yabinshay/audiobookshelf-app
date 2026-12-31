@@ -147,3 +147,21 @@ html.abs-ios[data-theme="light"] #streamContainer:not(.fullscreen) #playerConten
 @media (prefers-reduced-transparency: reduce) {
   .abs-ios #streamContainer:not(.fullscreen) #playerContent { background:rgb(var(--color-bg)) !important; }
 }
+
+/* The book's main action is a single pill, including its loading state. */
+.abs-android #item-page .abs-item-play {
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: none !important;
+  border-color: transparent !important;
+  -webkit-tap-highlight-color: transparent;
+}
+.abs-android #item-page .abs-item-play::before {
+  border-radius: inherit;
+}
+.abs-android #item-page .abs-item-play:disabled::before {
+  background-color: transparent !important;
+}
+.abs-android #item-page .abs-item-play:disabled > .text-fg {
+  color: #fff;
+}

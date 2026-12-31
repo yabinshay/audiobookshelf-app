@@ -5,11 +5,13 @@ import { Dialog } from '@capacitor/dialog'
 import { AbsFileSystem } from '@/plugins/capacitor'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { Clipboard } from '@capacitor/clipboard'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { formatDistance, format, addDays, isDate, setDefaultOptions } from 'date-fns'
 import * as locale from 'date-fns/locale'
 
 document.documentElement.classList.toggle('abs-ios', ['ios', 'android'].includes(Capacitor.getPlatform()))
+document.documentElement.classList.toggle('abs-android', Capacitor.getPlatform() === 'android')
+const AbsSystemBars = registerPlugin('AbsSystemBars')
 
 Vue.directive('click-outside', vClickOutside.directive)
 
@@ -17,12 +19,21 @@ if (['ios', 'android'].includes(Capacitor.getPlatform())) {
   const root = document.documentElement
   const updateBar = () => {
     const light = root.dataset.theme === 'light'
-    StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {})
-    if (Capacitor.getPlatform() === 'android') StatusBar.setBackgroundColor({ color: light ? '#FFFFFF' : '#191C24' }).catch(() => {})
+    if (Capacitor.getPlatform() === 'android') {
+      // Keep the native inset strip identical to the navigation's CSS primary color.
+      const rgb = getComputedStyle(root).getPropertyValue('--color-primary').trim().split(/\s+/).map(Number)
+      const color = rgb.length === 3 && rgb.every(v => Number.isFinite(v) && v >= 0 && v <= 255)
+        ? '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
+        : (light ? '#FFFFFF' : '#191C24')
+      AbsSystemBars.setAppearance({ color, lightBackground: light }).catch(() => {})
+    } else {
+      StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {})
+    }
   }
   root.dataset.theme = 'light'
   new MutationObserver(updateBar).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
   updateBar()
+  if (Capacitor.getPlatform() === 'android') App.addListener('appStateChange', ({ isActive }) => { if (isActive) updateBar() })
 } else if (Capacitor.getPlatform() != 'web') {
   const setStatusBarStyleDark = async () => {
     await StatusBar.setStyle({ style: Style.Dark })
