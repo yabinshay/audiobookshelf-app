@@ -128,16 +128,12 @@ private extension View {
 @main
 struct ABSContinueListeningWidget: Widget {
     var body: some WidgetConfiguration {
-        let configuration = StaticConfiguration(kind: WidgetSnapshot.kind, provider: ListeningProvider()) { entry in
+        StaticConfiguration(kind: WidgetSnapshot.kind, provider: ListeningProvider()) { entry in
             ListeningView(entry: entry)
         }
         .configurationDisplayName("继续收听")
         .description("控制最近播放的有声书或播客。")
         .supportedFamilies([.systemSmall, .systemMedium])
-        if #available(iOS 17.0, *) {
-            configuration.contentMarginsDisabled()
-        } else {
-            configuration
-        }
+        .contentMarginsDisabled()
     }
 }
