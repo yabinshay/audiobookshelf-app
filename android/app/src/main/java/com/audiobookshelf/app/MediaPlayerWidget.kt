@@ -116,7 +116,7 @@ private fun widgetLayout(context: Context, manager: AppWidgetManager, id: Int): 
   if (manager.getAppWidgetInfo(id)?.provider == ComponentName(context, SquareMediaPlayerWidget::class.java))
     R.layout.media_player_widget_square else R.layout.media_player_widget
 
-private val coverCache = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
+private val coverCache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
   override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
 }
 
@@ -151,15 +151,15 @@ internal fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManage
   views.setProgressBar(R.id.widgetProgress, 1000, (progress.coerceIn(0.0, 1.0) * 1000).toInt(), false)
   val ticket = ++generation
   coverGeneration[appWidgetId] = ticket
-  val uri = runCatching { playbackSession?.getCoverUri(context) }.getOrNull()
+  val uri = runCatching { playbackSession?.getCoverUri(context) }.getOrNull()?.takeUnless { it.scheme == "android.resource" }
   // Keep the currently cached cover visible when play/pause or chapter state changes.
   val cached = uri?.let { coverCache.get(it.toString()) }
   if (cached != null) views.setImageViewBitmap(R.id.widgetAlbumArt, cached)
-  else views.setImageViewResource(R.id.widgetAlbumArt, R.drawable.icon)
+  else views.setImageViewResource(R.id.widgetAlbumArt, R.drawable.widget_art_fallback)
   appWidgetManager.updateAppWidget(appWidgetId, views)
   if (uri == null || cached != null) return
   val glide = Glide.with(context.applicationContext)
-  glide.asBitmap().load(uri).override(224, 224).centerCrop().into(object : CustomTarget<Bitmap>() {
+  glide.asBitmap().load(uri).override(448, 448).centerCrop().into(object : CustomTarget<Bitmap>() {
     override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
       if (coverGeneration[appWidgetId] == ticket) {
         val bitmap = resource.copy(Bitmap.Config.ARGB_8888, false) ?: resource
